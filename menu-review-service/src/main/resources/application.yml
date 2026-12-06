@@ -1,0 +1,86 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: menu-review-service
+  datasource:
+    url: ${MENU_DB_URL:jdbc:postgresql://localhost:5432/menu_review_db}
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+    consumer:
+      group-id: menu-review-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:demo-not-set}
+      embedding:
+        options:
+          model: text-embedding-3-small
+      chat:
+        options:
+          model: gpt-4o-mini
+    model:
+      # Mặc định TẮT để chạy được khi chưa có OPENAI_API_KEY.
+      # Bật khi có key: SPRING_AI_EMBEDDING=openai SPRING_AI_CHAT=openai
+      embedding: ${SPRING_AI_EMBEDDING:none}
+      chat: ${SPRING_AI_CHAT:none}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+# gRPC server phục vụ booking-order-service
+menu:
+  grpc:
+    port: ${MENU_GRPC_PORT:9082}
+  review:
+    sentiment-cron: ${MENU_REVIEW_CRON:0 0 2 * * *}
+
+app:
+  seed-menu:
+    enabled: ${APP_SEED_MENU:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.booking.menu: INFO

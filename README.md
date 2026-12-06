@@ -156,13 +156,36 @@ Core nghiệp vụ đặt bàn + gọi món (`:8081`).
 
 **Kafka topics**: `booking.created`, `booking.checked_in`, `booking.cancelled`, `table.status.changed`, `order.created`, `order.confirmed`, `order.status.changed`, `order.paid`, `order.cancelled`.
 
+## Menu-Review Service (Phase 3)
+
+Menu, tồn kho, khuyến mãi, review (`:8082` REST, `:9082` gRPC).
+
+**Kỹ thuật chính**
+- **gRPC server** (`MenuService`): check giá + tồn kho, batch check, dish detail và RAG search cho booking-order.
+- **Lua script Redis** trừ suất khuyến mãi atomic (`promo:stock:{dishId}`) — không race condition.
+- **pgvector + RAG**: cột `embedding vector(1536)`, tìm món theo mô tả tự nhiên bằng cosine `<=>`. Chưa cấu hình OpenAI sẽ fallback tìm theo từ khoá.
+- **Job AI phân tích sentiment** review định kỳ (mặc định 2h sáng); dùng LLM nếu có, fallback heuristic theo rating.
+- **Kafka**: consume `order.confirmed` → trừ tồn kho và phát `dish.stock.changed` / `promo.stock.depleted`.
+
+**Bật RAG bằng OpenAI** (mặc định tắt để chạy không cần key):
+
+```bash
+export OPENAI_API_KEY=sk-...
+export SPRING_AI_EMBEDDING=openai
+export SPRING_AI_CHAT=openai
+# rồi nạp embedding cho món:
+curl -X POST http://localhost:8082/api/dishes/sync-embedding
+```
+
+**API chính**: `/api/categories`, `/api/dishes` (CRUD), `/api/dishes/rag`, `/api/dishes/sync-embedding`, `/api/combos`, `/api/dishes/{id}/reviews`.
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
 - [x] **Phase 0.5** — Shared module (protobuf + common)
 - [x] Phase 1 — API Gateway (JWT, Token Bucket rate limit, Circuit Breaker)
 - [x] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
-- [ ] Phase 3 — Menu-Review (gRPC, Lua, pgvector RAG, AI review job)
+- [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG, AI review job)
 - [ ] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
 - [ ] Phase 5 — MCP Server
 - [ ] Phase 6 — AI Assistant (MCP client, chat memory, SSE)

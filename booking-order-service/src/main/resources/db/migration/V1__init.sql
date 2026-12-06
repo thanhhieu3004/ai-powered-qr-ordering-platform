@@ -48,7 +48,6 @@ CREATE INDEX idx_orders_table ON orders (table_id);
 CREATE TABLE order_items (
     id         UUID PRIMARY KEY,
     order_id   UUID         NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
-    line_no    INT          NOT NULL,
     dish_id    VARCHAR(64)  NOT NULL,
     dish_name  VARCHAR(200) NOT NULL,
     quantity   INT          NOT NULL,
