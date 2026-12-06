@@ -34,6 +34,7 @@
     </properties>
 
     <modules>
+        <module>shared</module>
         <module>eureka-server</module>
     </modules>
 

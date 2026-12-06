@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package com.booking.menu;
+
+option java_package = "com.booking.menu.grpc";
+option java_multiple_files = true;
+option java_outer_classname = "MenuServiceProto";
+
+// ============================================================
+// Menu gRPC Service
+// Được booking-order-service gọi để check giá + tồn kho siêu nhanh
+// (thay cho REST) khi tạo/cập nhật đơn.
+// ============================================================
+service MenuService {
+  rpc CheckPriceAndStock (CheckRequest) returns (CheckResponse);
+  rpc BatchCheckPriceAndStock (BatchCheckRequest) returns (BatchCheckResponse);
+  rpc GetDishDetail (GetDishRequest) returns (DishDetail);
+  rpc RagSearch (RagSearchRequest) returns (RagSearchResponse);
+}
+
+message CheckRequest {
+  string dish_id = 1;
+  int32 quantity = 2;
+}
+
+message CheckResponse {
+  string dish_id = 1;
+  bool available = 2;
+  int64 price = 3;           // VND (minor unit)
+  int32 available_qty = 4;
+  int32 promo_qty = 5;
+  string error_message = 6;
+}
+
+message BatchCheckRequest {
+  repeated CheckRequest items = 1;
+}
+
+message BatchCheckResponse {
+  repeated CheckResponse results = 1;
+}
+
+message GetDishRequest {
+  string dish_id = 1;
+}
+
+message DishDetail {
+  string id = 1;
+  string name = 2;
+  int64 price = 3;
+  string description = 4;
+  repeated string allergens = 5;
+  int32 promo_stock = 6;
+  bool active = 7;
+  string category_id = 8;
+}
+
+message RagSearchRequest {
+  string query = 1;
+  repeated string allergies = 2;
+  int32 limit = 3;
+}
+
+message RagSearchResponse {
+  repeated DishDetail dishes = 1;
+}
