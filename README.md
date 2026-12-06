@@ -203,6 +203,27 @@ Thanh toán + Kitchen Display System (`:8083`).
 
 **Kafka topics**: consume `order.confirmed`; produce `payment.success`, `payment.failed`, `kitchen.order.created`, `kitchen.food.ready`.
 
+## MCP Server (Phase 5)
+
+MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
+
+**Tools (4)**: `find_dish_rag`, `check_table_availability`, `create_booking`, `get_order_status`.
+**Resources**: `menu://today`, `policy://deposit`. **Prompt**: `combo_recommendation`.
+
+**Bảo mật**: OAuth2 Resource Server (Keycloak), yêu cầu scope `mcp:read`/`mcp:write` cấp cho client `mcp-client` (xem `infra/keycloak/restaurant-realm.json`). Tắt cục bộ khi test bằng `MCP_SECURITY_ENABLED=false`.
+
+**Cấu hình MCP client** (Claude Desktop / Cursor / VS Code):
+
+```json
+{
+  "mcpServers": {
+    "booking": { "url": "http://localhost:8084/mcp", "transport": "streamable-http" }
+  }
+}
+```
+
+**Kiểm tra nhanh** (khi tắt security): gửi `initialize` → nhận `Mcp-Session-Id` → gửi `tools/list`, `resources/list`, `prompts/list` tới `POST /mcp` với header `Accept: application/json, text/event-stream`.
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
@@ -211,7 +232,7 @@ Thanh toán + Kitchen Display System (`:8083`).
 - [x] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
 - [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG, AI review job)
 - [x] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
-- [ ] Phase 5 — MCP Server
+- [x] Phase 5 — MCP Server (Tools/Resources/Prompts, OAuth2)
 - [ ] Phase 6 — AI Assistant (MCP client, chat memory, SSE)
 
 Xem plan chi tiết tại `.opencode/plan/booking-order-microservices.md`.

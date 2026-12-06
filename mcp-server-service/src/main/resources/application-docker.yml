@@ -1,0 +1,18 @@
+# Override khi chạy trong docker-compose (profile: docker)
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://keycloak:8080/realms/restaurant-realm/protocol/openid-connect/certs
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka:8761/eureka/
+
+clients:
+  booking-order:
+    base-url: http://booking-order-service:8081
+  menu:
+    base-url: http://menu-review-service:8082

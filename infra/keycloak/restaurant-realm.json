@@ -56,7 +56,22 @@
       "secret": "mcp-client-secret",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["mcp:read", "mcp:write", "roles"]
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "mcp:read",
+      "description": "Cho phep doc/goi MCP tools (read)",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "true" }
+    },
+    {
+      "name": "mcp:write",
+      "description": "Cho phep ghi/MCP tools (write)",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "true" }
     }
   ],
   "users": [

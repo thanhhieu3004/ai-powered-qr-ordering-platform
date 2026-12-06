@@ -1,0 +1,62 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: mcp-server-service
+  ai:
+    mcp:
+      server:
+        name: restaurant-mcp-server
+        version: 1.0.0
+        protocol: streamable
+        instructions: >-
+          MCP server cho hệ thống đặt bàn + đặt món nhà hàng. Dùng các tool để tìm món,
+          kiểm tra bàn trống, đặt bàn và xem trạng thái đơn.
+        capabilities:
+          tool: true
+          resource: true
+          prompt: true
+        streamable-http:
+          mcp-endpoint: /mcp
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/certs}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+# Service đích cho các tool MCP
+clients:
+  booking-order:
+    base-url: ${BOOKING_ORDER_URL:http://localhost:8081}
+  menu:
+    base-url: ${MENU_REVIEW_URL:http://localhost:8082}
+
+mcp:
+  security:
+    enabled: ${MCP_SECURITY_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.booking.mcp: INFO
+    io.modelcontextprotocol: INFO

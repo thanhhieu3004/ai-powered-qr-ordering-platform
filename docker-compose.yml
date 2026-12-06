@@ -242,6 +242,30 @@ services:
       retries: 20
       start_period: 60s
 
+  mcp-server-service:
+    build:
+      context: .
+      dockerfile: mcp-server-service/Dockerfile
+    container_name: mcp-server-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms128m -Xmx384m}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      eureka:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8084/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
 volumes:
   postgres-data:
   redis-data:
