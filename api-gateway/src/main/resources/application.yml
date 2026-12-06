@@ -1,0 +1,132 @@
+server:
+  port: 8087
+  # Giữ kết nối SSE lâu dài không bị timeout phía server
+  netty:
+    connection-timeout: 30s
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Dùng jwk-set-uri (thay vì issuer-uri) để gateway khởi động được
+          # ngay cả khi Keycloak chưa sẵn sàng; JWKS được tải lười khi có request.
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/certs}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              # Tự sinh route /<service-id>/** cho mọi service đăng ký với Eureka
+              enabled: true
+              lower-case-service-id: true
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 10s
+          metrics:
+            enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+# ------------------------------------------------------------------
+# Rate limiting (token bucket trên Redis) theo route
+# ------------------------------------------------------------------
+gateway:
+  rate-limit:
+    enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+    limits:
+      bookings:
+        capacity: 10
+        refill-rate: 10
+        requested-tokens: 1
+        ttl-seconds: 60
+      orders:
+        capacity: 20
+        refill-rate: 20
+        requested-tokens: 1
+        ttl-seconds: 60
+      tables:
+        capacity: 30
+        refill-rate: 30
+        ttl-seconds: 60
+      menu:
+        capacity: 50
+        refill-rate: 50
+        ttl-seconds: 60
+      payment:
+        capacity: 10
+        refill-rate: 10
+        ttl-seconds: 120
+      kds:
+        capacity: 20
+        refill-rate: 20
+        ttl-seconds: 120
+
+# ------------------------------------------------------------------
+# Resilience4j: circuit breaker + time limiter
+# ------------------------------------------------------------------
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 5s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+    instances:
+      bookingOrderCB:
+        base-config: default
+      menuReviewCB:
+        base-config: default
+      paymentKitchenCB:
+        base-config: default
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 8s
+        cancel-running-future: true
+    instances:
+      bookingOrderCB:
+        base-config: default
+      menuReviewCB:
+        base-config: default
+      paymentKitchenCB:
+        base-config: default
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway,metrics
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      access: read_only
+
+logging:
+  level:
+    com.booking.gateway: INFO
+    org.springframework.cloud.gateway: INFO

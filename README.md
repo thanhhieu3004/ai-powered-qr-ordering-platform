@@ -104,11 +104,34 @@ Endpoint kiểm tra:
 
 Client service-to-service: `mcp-client` (client_credentials, secret `mcp-client-secret`, role `MCP_CLIENT`).
 
+## API Gateway (Phase 1)
+
+Điểm vào duy nhất: http://localhost:8087
+
+- **Xác thực**: OAuth2 Resource Server dùng JWKS của Keycloak (`restaurant-realm`). Gửi kèm `Authorization: Bearer <access_token>`.
+- **Relay danh tính**: gateway trích `sub` → `X-User-Id`, realm roles → `X-User-Roles`, scopes → `X-User-Scopes` rồi chuyển tiếp xuống service nội bộ. Header do client gửi lên luôn bị loại bỏ để tránh giả mạo.
+- **Rate limit**: Redis **Token Bucket** (Lua script atomic) theo từng route; key là user id (đã xác thực) hoặc IP (ẩn danh). Response kèm `X-RateLimit-Remaining` / `X-RateLimit-Capacity`; vượt hạn mức trả **429**. Cấu hình tại `gateway.rate-limit.limits.*`.
+- **Kháng lỗi**: Circuit Breaker + Retry (Resilience4j); khi service đích lỗi trả **503** qua `/fallback/{service}`. Nếu Redis gặp sự cố, rate limiter **fail-open**.
+
+Lấy token để test:
+
+```bash
+curl -s -X POST http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=api-gateway \
+  -d username=customer -d password=customer | jq -r .access_token
+```
+
+Gọi thử qua gateway:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8087/api/tables/available
+```
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
 - [x] **Phase 0.5** — Shared module (protobuf + common)
-- [ ] Phase 1 — API Gateway (JWT, Token Bucket rate limit)
+- [x] Phase 1 — API Gateway (JWT, Token Bucket rate limit, Circuit Breaker)
 - [ ] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox)
 - [ ] Phase 3 — Menu-Review (gRPC, Lua, pgvector RAG, AI review job)
 - [ ] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)

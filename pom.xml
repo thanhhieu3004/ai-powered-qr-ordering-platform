@@ -36,6 +36,7 @@
     <modules>
         <module>shared</module>
         <module>eureka-server</module>
+        <module>api-gateway</module>
     </modules>
 
     <dependencyManagement>
