@@ -37,6 +37,7 @@
         <module>shared</module>
         <module>eureka-server</module>
         <module>api-gateway</module>
+        <module>booking-order-service</module>
     </modules>
 
     <dependencyManagement>

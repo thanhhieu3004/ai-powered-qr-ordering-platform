@@ -127,12 +127,41 @@ Gọi thử qua gateway:
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8087/api/tables/available
 ```
 
+## Booking-Order Service (Phase 2)
+
+Core nghiệp vụ đặt bàn + gọi món (`:8081`).
+
+**Kỹ thuật chính**
+- **State machine** cho bàn (`EMPTY → RESERVED → OCCUPIED → ORDERING → PAID → EMPTY`, nhánh `CANCELLED`) và đơn (`DRAFT → CONFIRMED → PREPARING → READY → SERVED → PAID`).
+- **Redisson distributed lock** theo bàn/đơn; khoá bao ngoài transaction, có lease time chống deadlock.
+- **Transactional Outbox**: event ghi cùng transaction nghiệp vụ, publisher nền (`@Scheduled` 1s) đẩy sang Kafka theo topic = `eventType` (at-least-once).
+- **gRPC client** gọi `menu-review-service` để lấy giá/tên món và check tồn kho trước khi xác nhận đơn.
+- **SSE** `GET /api/bookings/{id}/status` đẩy trạng thái realtime.
+- **Idempotency**: header `Idempotency-Key` bắt buộc khi tạo booking.
+
+**API chính**
+
+| Endpoint | Method | Mô tả |
+|---|---|---|
+| `/api/tables` | GET | Danh sách bàn |
+| `/api/tables/available` | GET | Bàn trống theo `startTime`, `endTime`, `partySize` |
+| `/api/bookings` | POST | Đặt bàn (cần `Idempotency-Key`) |
+| `/api/bookings/{id}/checkin` | POST | Check-in |
+| `/api/bookings/{id}/cancel` | POST | Hủy đặt bàn |
+| `/api/bookings/{id}/status` | GET | SSE trạng thái |
+| `/api/orders` | POST | Tạo đơn |
+| `/api/orders/{id}/items` | POST | Thêm món (lấy giá qua gRPC) |
+| `/api/orders/{id}/confirm` | POST | Xác nhận (check tồn kho qua gRPC) |
+| `/api/orders/{id}/prepare\|ready\|serve\|pay\|cancel` | POST | Chuyển trạng thái đơn |
+
+**Kafka topics**: `booking.created`, `booking.checked_in`, `booking.cancelled`, `table.status.changed`, `order.created`, `order.confirmed`, `order.status.changed`, `order.paid`, `order.cancelled`.
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
 - [x] **Phase 0.5** — Shared module (protobuf + common)
 - [x] Phase 1 — API Gateway (JWT, Token Bucket rate limit, Circuit Breaker)
-- [ ] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox)
+- [x] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
 - [ ] Phase 3 — Menu-Review (gRPC, Lua, pgvector RAG, AI review job)
 - [ ] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
 - [ ] Phase 5 — MCP Server
