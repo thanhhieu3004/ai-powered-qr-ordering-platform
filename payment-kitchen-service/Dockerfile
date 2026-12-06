@@ -2,9 +2,8 @@
 #   docker build -f payment-kitchen-service/Dockerfile -t payment-kitchen-service .
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build
-COPY pom.xml .
-COPY shared ./shared
-COPY payment-kitchen-service ./payment-kitchen-service
+# Copy toàn bộ repo (đã lọc bởi .dockerignore) để Maven đọc được mọi module trong pom gốc.
+COPY . .
 RUN mvn -q -B -pl payment-kitchen-service -am -DskipTests clean package
 
 FROM eclipse-temurin:21-jre-alpine

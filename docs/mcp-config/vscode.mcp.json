@@ -1,0 +1,18 @@
+{
+  "servers": {
+    "restaurant-booking": {
+      "type": "http",
+      "url": "http://localhost:8084/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "mcp-token",
+      "type": "promptString",
+      "description": "Keycloak access token (client credentials, scope mcp:read mcp:write)"
+    }
+  ]
+}

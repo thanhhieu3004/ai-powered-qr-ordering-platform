@@ -2,9 +2,8 @@
 #   docker build -f booking-order-service/Dockerfile -t booking-order-service .
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build
-COPY pom.xml .
-COPY shared ./shared
-COPY booking-order-service ./booking-order-service
+# Copy toàn bộ repo (đã lọc bởi .dockerignore) để Maven đọc được mọi module trong pom gốc.
+COPY . .
 RUN mvn -q -B -pl booking-order-service -am -DskipTests clean package
 
 FROM eclipse-temurin:21-jre-alpine

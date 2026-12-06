@@ -1,0 +1,17 @@
+# Giữ build context nhẹ cho các Dockerfile dùng `COPY . .`
+**/target
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+.env
+.env.*
+!.env.example
+*.log
+node_modules
+docs
+scripts
+infra
+docker-compose*.yml
+README.md

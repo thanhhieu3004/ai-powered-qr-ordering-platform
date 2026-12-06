@@ -1,0 +1,39 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8087"]
+
+  - job_name: booking-order-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["booking-order-service:8081"]
+
+  - job_name: menu-review-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["menu-review-service:8082"]
+
+  - job_name: payment-kitchen-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["payment-kitchen-service:8083"]
+
+  - job_name: mcp-server-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["mcp-server-service:8084"]
+
+  - job_name: ai-assistant-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ai-assistant-service:8085"]
+
+  - job_name: eureka
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["eureka:8761"]

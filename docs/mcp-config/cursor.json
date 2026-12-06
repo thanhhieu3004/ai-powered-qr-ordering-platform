@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "restaurant-booking": {
+      "url": "http://localhost:8084/mcp",
+      "transport": "streamable-http",
+      "headers": {
+        "Authorization": "Bearer <MCP_ACCESS_TOKEN>"
+      }
+    }
+  }
+}

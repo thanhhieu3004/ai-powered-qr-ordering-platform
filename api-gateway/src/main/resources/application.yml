@@ -78,6 +78,10 @@ gateway:
         capacity: 20
         refill-rate: 20
         ttl-seconds: 120
+      ai:
+        capacity: 20
+        refill-rate: 20
+        ttl-seconds: 120
 
 # ------------------------------------------------------------------
 # Resilience4j: circuit breaker + time limiter
@@ -102,6 +106,8 @@ resilience4j:
         base-config: default
       paymentKitchenCB:
         base-config: default
+      aiAssistantCB:
+        base-config: default
   timelimiter:
     configs:
       default:
@@ -114,17 +120,28 @@ resilience4j:
         base-config: default
       paymentKitchenCB:
         base-config: default
+      aiAssistantCB:
+        base-config: default
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway,metrics
+        include: health,info,gateway,metrics,prometheus
   endpoint:
     health:
       show-details: always
     gateway:
       access: read_only
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 logging:
   level:

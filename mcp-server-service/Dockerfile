@@ -2,9 +2,8 @@
 #   docker build -f mcp-server-service/Dockerfile -t mcp-server-service .
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build
-COPY pom.xml .
-COPY shared ./shared
-COPY mcp-server-service ./mcp-server-service
+# Copy toàn bộ repo (đã lọc bởi .dockerignore) để Maven đọc được mọi module trong pom gốc.
+COPY . .
 RUN mvn -q -B -pl mcp-server-service -am -DskipTests clean package
 
 FROM eclipse-temurin:21-jre-alpine

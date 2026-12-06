@@ -87,7 +87,23 @@ mvn clean install -DskipTests
 docker compose up -d --build eureka
 # hoặc: mvn -pl eureka-server spring-boot:run
 
-# 5. (Các phase sau) chạy từng service nghiệp vụ
+# 5. Chạy các service nghiệp vụ (Docker)
+docker compose up -d --build api-gateway booking-order-service menu-review-service \
+  payment-kitchen-service mcp-server-service ai-assistant-service
+
+# 6. (tuỳ chọn) Bật observability: Prometheus + Grafana + Zipkin + Loki
+docker compose --profile observability up -d zipkin prometheus loki promtail grafana
+```
+
+Chạy bằng Maven (mỗi service một terminal):
+
+```bash
+mvn -pl api-gateway spring-boot:run
+mvn -pl booking-order-service spring-boot:run
+mvn -pl menu-review-service spring-boot:run
+mvn -pl payment-kitchen-service spring-boot:run
+mvn -pl mcp-server-service spring-boot:run
+mvn -pl ai-assistant-service spring-boot:run
 ```
 
 Endpoint kiểm tra:
@@ -224,6 +240,81 @@ MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
 
 **Kiểm tra nhanh** (khi tắt security): gửi `initialize` → nhận `Mcp-Session-Id` → gửi `tools/list`, `resources/list`, `prompts/list` tới `POST /mcp` với header `Accept: application/json, text/event-stream`.
 
+Xem cấu hình sẵn cho Claude Desktop / Cursor / VS Code tại [`docs/mcp-config/`](docs/mcp-config/README.md).
+
+## AI Assistant Service (Phase 6)
+
+Chat AI cho App/Web (`:8085`), đóng vai **MCP client** (Level 2).
+
+**Kỹ thuật chính**
+- **MCP client** streamable-http tới `mcp-server-service`, xác thực **OAuth2 client-credentials** (Keycloak client `mcp-client`, scope `mcp:read mcp:write`); token được cache và tự refresh.
+- Tool calling tự động: 4 MCP tool được đăng ký làm `ToolCallback` cho `ChatClient` (Spring AI 1.1.8).
+- **Redis ChatMemory**: key `chat:memory:{sessionId}`, cửa sổ 50 message, TTL 24h; lịch sử khôi phục sau restart.
+- **SSE streaming** (`Flux` / `text/event-stream`): event `session`, `token`, `done`, `error`.
+- Khi chưa có `OPENAI_API_KEY`, service tự chạy **chế độ demo** (vẫn stream + lưu memory) để test pipeline mà không cần gọi LLM.
+
+**API chính**
+
+| Endpoint | Method | Mô tả |
+|---|---|---|
+| `/api/ai/chat/stream?sessionId=&message=` | GET | Chat SSE (message ngắn) |
+| `/api/ai/chat/stream` | POST | Chat SSE với body `{sessionId, message}` |
+| `/api/ai/sessions` | GET/POST | Liệt kê / tạo session |
+| `/api/ai/sessions/{id}/history` | GET | Lịch sử hội thoại |
+| `/api/ai/sessions/{id}` | DELETE | Xoá memory |
+| `/api/ai/status` | GET | Demo mode? tool-calling? |
+| `/api/ai/mcp/tools` | GET | Danh sách MCP tool đang kết nối |
+| `/api/ai/mcp/tools/{name}` | POST | Gọi trực tiếp 1 MCP tool (test không cần LLM) |
+
+**Bật LLM thật**:
+
+```bash
+export OPENAI_API_KEY=sk-...
+export SPRING_AI_CHAT=openai
+export AI_MODE=auto          # hoặc openai
+```
+
+**Test SSE**:
+
+```bash
+curl -N "http://localhost:8085/api/ai/chat/stream?sessionId=test&message=Xin%20chào"
+```
+
+Endpoint AI cũng được route qua gateway (`/api/ai/**`, rate limit `ai`) để FE chỉ cần gọi `http://localhost:8087`.
+
+## Observability & Test (Phase 7)
+
+**Metrics + tracing + dashboard** (bật profile `observability`):
+
+```bash
+docker compose --profile observability up -d zipkin prometheus loki promtail grafana
+```
+
+| Thành phần | URL | Ghi chú |
+|---|---|---|
+| Prometheus | http://localhost:9090 | Scrape `/actuator/prometheus` của 6 service + eureka |
+| Grafana | http://localhost:3000 | `admin/admin`, dashboard **Booking-Order - Service Overview** |
+| Zipkin | http://localhost:9411 | Trace liên service (Micrometer Tracing + Brave) |
+| Loki | http://localhost:3100 | Log aggregation; Promtail gom log container qua Docker socket |
+| Promtail | — | Chỉ chạy nội bộ, tự phát hiện container của compose project `booking-order` |
+
+Xem log theo service trong Grafana → **Explore** → datasource **Loki** → query
+`{service="booking-order-service"}` (label `service` lấy từ tên service compose).
+
+**E2E smoke test** (health → JWT → booking → check-in → order → gRPC confirm → KDS → payment → AI/MCP/SSE):
+
+```powershell
+pwsh ./scripts/e2e-smoke.ps1
+```
+
+**Performance / reliability**:
+
+- `scripts/perf/rate-limit.js` (k6): burst 1000 req/s vào gateway, kiểm tra 429 + header bucket.
+- `scripts/perf/README.md`: gRPC (`ghz`), Lua promo atomic (`redis-benchmark`), SSE 500 kết nối (`oha`).
+- `mvn -pl booking-order-service -Dtest=OutboxPublisherTest test`: mô phỏng Kafka lỗi, event không mất và được publish lại khi Kafka sống.
+
+**Bộ sưu tập Postman**: [`docs/postman/booking-order-microservices.postman_collection.json`](docs/postman/booking-order-microservices.postman_collection.json) — có sẵn test script tự lưu `token`, `tableId`, `bookingId`, `orderId`, `dishId`, `sessionId`.
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
@@ -233,6 +324,7 @@ MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
 - [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG, AI review job)
 - [x] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
 - [x] Phase 5 — MCP Server (Tools/Resources/Prompts, OAuth2)
-- [ ] Phase 6 — AI Assistant (MCP client, chat memory, SSE)
+- [x] Phase 6 — AI Assistant (MCP client, Redis ChatMemory, SSE streaming)
+- [x] Phase 7 — Integration test, observability (Prometheus/Grafana/Zipkin/Loki), Postman, docs
 
 Xem plan chi tiết tại `.opencode/plan/booking-order-microservices.md`.

@@ -1,0 +1,527 @@
+{
+  "info": {
+    "_postman_id": "b7a0e4c2-6f4b-4c0e-9a26-5b9f2f0b7a11",
+    "name": "Booking-Order Microservices",
+    "description": "Bộ request cho toàn hệ thống: Gateway auth/rate-limit, booking/order, menu/RAG, payment/KDS, MCP, AI assistant và observability.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const start = new Date(Date.now() + 3600000).toISOString();",
+          "const end = new Date(Date.now() + 7200000).toISOString();",
+          "pm.collectionVariables.set('startTime', start);",
+          "pm.collectionVariables.set('endTime', end);",
+          "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "gateway", "value": "http://localhost:8087" },
+    { "key": "keycloak", "value": "http://localhost:8180" },
+    { "key": "realm", "value": "restaurant-realm" },
+    { "key": "booking", "value": "http://localhost:8081" },
+    { "key": "menu", "value": "http://localhost:8082" },
+    { "key": "payment", "value": "http://localhost:8083" },
+    { "key": "mcp", "value": "http://localhost:8084" },
+    { "key": "ai", "value": "http://localhost:8085" },
+    { "key": "token", "value": "" },
+    { "key": "startTime", "value": "" },
+    { "key": "endTime", "value": "" },
+    { "key": "idempotencyKey", "value": "" },
+    { "key": "tableId", "value": "" },
+    { "key": "bookingId", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "dishId", "value": "" },
+    { "key": "transactionId", "value": "" },
+    { "key": "sessionId", "value": "" },
+    { "key": "mcpToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Auth",
+      "item": [
+        {
+          "name": "Keycloak token (password grant)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "api-gateway" },
+                { "key": "username", "value": "customer" },
+                { "key": "password", "value": "customer" }
+              ]
+            },
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Keycloak token (mcp-client service account)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "client_credentials" },
+                { "key": "client_id", "value": "mcp-client" },
+                { "key": "client_secret", "value": "mcp-client-secret" },
+                { "key": "scope", "value": "mcp:read mcp:write" }
+              ]
+            },
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('mcpToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Booking-Order",
+      "item": [
+        {
+          "name": "Bàn trống (qua gateway)",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/tables/available?startTime={{startTime}}&endTime={{endTime}}&partySize=4"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.length) { pm.collectionVariables.set('tableId', body.data[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách bàn",
+          "request": { "method": "GET", "url": "{{gateway}}/api/tables" }
+        },
+        {
+          "name": "Đặt bàn (Idempotency-Key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableId\": {{tableId}},\n  \"customerPhone\": \"0901234567\",\n  \"customerName\": \"Nguyen Van A\",\n  \"partySize\": 4,\n  \"startTime\": \"{{startTime}}\",\n  \"endTime\": \"{{endTime}}\",\n  \"note\": \"Cửa sổ cạnh ban công\"\n}"
+            },
+            "url": "{{gateway}}/api/bookings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data) { pm.collectionVariables.set('bookingId', body.data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check-in",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/api/bookings/{{bookingId}}/checkin"
+          }
+        },
+        {
+          "name": "Chi tiết booking",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/bookings/{{bookingId}}"
+          }
+        },
+        {
+          "name": "SSE trạng thái booking",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "url": "{{gateway}}/api/bookings/{{bookingId}}/status"
+          }
+        },
+        {
+          "name": "Tạo đơn",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{bookingId}}\",\n  \"tableId\": {{tableId}}\n}"
+            },
+            "url": "{{gateway}}/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data) { pm.collectionVariables.set('orderId', body.data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thêm món",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dishId\": \"{{dishId}}\",\n  \"quantity\": 2,\n  \"note\": \"ít cay\"\n}"
+            },
+            "url": "{{gateway}}/api/orders/{{orderId}}/items"
+          }
+        },
+        {
+          "name": "Xác nhận đơn (gRPC + outbox)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/api/orders/{{orderId}}/confirm"
+          }
+        },
+        {
+          "name": "Chuyển trạng thái đơn (prepare/ready/serve/pay)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/api/orders/{{orderId}}/prepare"
+          }
+        },
+        {
+          "name": "Chi tiết đơn",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/orders/{{orderId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Menu & Review",
+      "item": [
+        {
+          "name": "Danh sách món",
+          "request": { "method": "GET", "url": "{{gateway}}/api/dishes" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.length) { pm.collectionVariables.set('dishId', body.data[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RAG tìm món (lọc dị ứng)",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/dishes/rag?query=món chay không cay dưới 100k&allergies=shellfish&limit=10"
+          }
+        },
+        {
+          "name": "Danh mục",
+          "request": { "method": "GET", "url": "{{gateway}}/api/categories" }
+        },
+        {
+          "name": "Combo",
+          "request": { "method": "GET", "url": "{{gateway}}/api/combos" }
+        },
+        {
+          "name": "Review món",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/dishes/{{dishId}}/reviews"
+          }
+        },
+        {
+          "name": "Tạo review",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerPhone\": \"0901234567\",\n  \"rating\": 5,\n  \"comment\": \"Món rất ngon, phục vụ nhanh\"\n}"
+            },
+            "url": "{{gateway}}/api/dishes/{{dishId}}/reviews"
+          }
+        },
+        {
+          "name": "Sync embedding (manual)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/api/dishes/sync-embedding"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Payment & KDS",
+      "item": [
+        {
+          "name": "Tạo giao dịch VNPay",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"VNPAY\",\n  \"amount\": 189000,\n  \"bookingId\": \"{{bookingId}}\",\n  \"orderId\": \"{{orderId}}\",\n  \"orderInfo\": \"Thanh toan don hang\"\n}"
+            },
+            "url": "{{gateway}}/api/payment/pay"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data) { pm.collectionVariables.set('transactionId', body.data.transactionId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiết giao dịch",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/payment/transactions/{{transactionId}}"
+          }
+        },
+        {
+          "name": "KDS orders",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/kds/orders?kitchenId=KITCHEN-1"
+          }
+        },
+        {
+          "name": "KDS SSE stream",
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Accept", "value": "text/event-stream" } ],
+            "url": "{{gateway}}/api/kds/stream?kitchenId=KITCHEN-1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. MCP Server",
+      "item": [
+        {
+          "name": "initialize",
+          "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{mcpToken}}" } ] },
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-03-26\",\n    \"capabilities\": {},\n    \"clientInfo\": { \"name\": \"postman\", \"version\": \"1.0\" }\n  }\n}"
+            },
+            "url": "{{mcp}}/mcp"
+          }
+        },
+        {
+          "name": "tools/list",
+          "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{mcpToken}}" } ] },
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/list\",\n  \"params\": {}\n}"
+            },
+            "url": "{{mcp}}/mcp"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. AI Assistant",
+      "item": [
+        {
+          "name": "Status",
+          "auth": { "type": "noauth" },
+          "request": { "method": "GET", "url": "{{ai}}/api/ai/status" }
+        },
+        {
+          "name": "MCP tools đang kết nối",
+          "auth": { "type": "noauth" },
+          "request": { "method": "GET", "url": "{{ai}}/api/ai/mcp/tools" }
+        },
+        {
+          "name": "Gọi trực tiếp MCP tool (RAG)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"món chay không cay\",\n  \"allergies\": []\n}"
+            },
+            "url": "{{ai}}/api/ai/mcp/tools/find_dish_rag"
+          }
+        },
+        {
+          "name": "Tạo session",
+          "auth": { "type": "noauth" },
+          "request": { "method": "POST", "url": "{{ai}}/api/ai/sessions" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data) { pm.collectionVariables.set('sessionId', body.data.sessionId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chat SSE (GET)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Accept", "value": "text/event-stream" } ],
+            "url": "{{ai}}/api/ai/chat/stream?sessionId={{sessionId}}&message=Tôi muốn đặt bàn 4 người lúc 19:00, gợi ý món chay"
+          }
+        },
+        {
+          "name": "Chat SSE (POST)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"Tìm món chay không cay dưới 100k\"\n}"
+            },
+            "url": "{{ai}}/api/ai/chat/stream"
+          }
+        },
+        {
+          "name": "Lịch sử session",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "url": "{{ai}}/api/ai/sessions/{{sessionId}}/history"
+          }
+        },
+        {
+          "name": "Xoá session",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "DELETE",
+            "url": "{{ai}}/api/ai/sessions/{{sessionId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Observability",
+      "item": [
+        {
+          "name": "Gateway health",
+          "auth": { "type": "noauth" },
+          "request": { "method": "GET", "url": "{{gateway}}/actuator/health" }
+        },
+        {
+          "name": "Gateway Prometheus",
+          "auth": { "type": "noauth" },
+          "request": { "method": "GET", "url": "{{gateway}}/actuator/prometheus" }
+        },
+        {
+          "name": "AI health",
+          "auth": { "type": "noauth" },
+          "request": { "method": "GET", "url": "{{ai}}/actuator/health" }
+        },
+        {
+          "name": "AI Prometheus",
+          "auth": { "type": "noauth" },
+          "request": { "method": "GET", "url": "{{ai}}/actuator/prometheus" }
+        }
+      ]
+    }
+  ]
+}
