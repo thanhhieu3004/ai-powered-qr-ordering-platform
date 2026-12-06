@@ -1,0 +1,14 @@
+# Normalize line endings: keep LF in repo, checkout LF for cross-platform
+# files consumed by Linux containers / build tools.
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.jar binary
+*.class binary

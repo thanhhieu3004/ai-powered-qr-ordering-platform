@@ -1,0 +1,106 @@
+{
+  "realm": "restaurant-realm",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      { "name": "ADMIN", "description": "Quan tri he thong" },
+      { "name": "WAITER", "description": "Nhan vien phuc vu" },
+      { "name": "CUSTOMER", "description": "Khach hang" },
+      { "name": "MCP_CLIENT", "description": "MCP service-to-service client (client_credentials)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "api-gateway",
+      "name": "API Gateway",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8087/*",
+        "http://localhost:3000/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": ["*"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "mcp-server-service",
+      "name": "MCP Server Service (resource server)",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "mcp-client",
+      "name": "MCP Client (service account)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "mcp-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin@restaurant.local",
+      "firstName": "System",
+      "lastName": "Admin",
+      "credentials": [
+        { "type": "password", "value": "admin", "temporary": false }
+      ],
+      "realmRoles": ["ADMIN"]
+    },
+    {
+      "username": "waiter",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "waiter@restaurant.local",
+      "firstName": "Wan",
+      "lastName": "Waiter",
+      "credentials": [
+        { "type": "password", "value": "waiter", "temporary": false }
+      ],
+      "realmRoles": ["WAITER"]
+    },
+    {
+      "username": "customer",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "customer@restaurant.local",
+      "firstName": "Cus",
+      "lastName": "Tomer",
+      "credentials": [
+        { "type": "password", "value": "customer", "temporary": false }
+      ],
+      "realmRoles": ["CUSTOMER"]
+    },
+    {
+      "username": "service-account-mcp-client",
+      "enabled": true,
+      "serviceAccountClientId": "mcp-client",
+      "realmRoles": ["MCP_CLIENT"]
+    }
+  ]
+}
