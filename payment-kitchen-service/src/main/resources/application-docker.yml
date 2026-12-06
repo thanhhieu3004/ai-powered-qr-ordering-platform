@@ -1,0 +1,15 @@
+# Override khi chạy trong docker-compose (profile: docker)
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/payment_kitchen_db
+  data:
+    redis:
+      host: redis
+      port: 6379
+  kafka:
+    bootstrap-servers: kafka:9092
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka:8761/eureka/

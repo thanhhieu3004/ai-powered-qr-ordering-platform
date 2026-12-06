@@ -39,6 +39,7 @@
         <module>api-gateway</module>
         <module>booking-order-service</module>
         <module>menu-review-service</module>
+        <module>payment-kitchen-service</module>
     </modules>
 
     <dependencyManagement>

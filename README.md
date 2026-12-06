@@ -179,6 +179,30 @@ curl -X POST http://localhost:8082/api/dishes/sync-embedding
 
 **API chính**: `/api/categories`, `/api/dishes` (CRUD), `/api/dishes/rag`, `/api/dishes/sync-embedding`, `/api/combos`, `/api/dishes/{id}/reviews`.
 
+## Payment-Kitchen Service (Phase 4)
+
+Thanh toán + Kitchen Display System (`:8083`).
+
+**Kỹ thuật chính**
+- **Payment Strategy Pattern**: `PaymentStrategy` với 2 cài đặt `VNPAY` (HMAC-SHA512) và `MOMO` (HMAC-SHA256); chọn theo `method`.
+- **Idempotency**: header `Idempotency-Key` bắt buộc; cache response trong Redis (TTL 24h) + ràng buộc unique ở DB, trả lại kết quả cũ khi gọi lại.
+- **Callback/IPN**: xác thực chữ ký, cập nhật giao dịch, tạo hoá đơn, phát Kafka `payment.success` / `payment.failed`.
+- **KDS (SSE)**: consume `order.confirmed` → tạo đơn bếp → đẩy realtime qua `/api/kds/stream`; phát `kitchen.order.created` / `kitchen.food.ready`.
+
+**API chính**
+
+| Endpoint | Method | Mô tả |
+|---|---|---|
+| `/api/payment/pay` | POST | Tạo giao dịch (cần `Idempotency-Key`) |
+| `/api/payment/vnpay/{return,ipn}` | GET | Callback/IPN VNPay |
+| `/api/payment/momo/{return,ipn}` | GET/POST | Callback/IPN MoMo |
+| `/api/payment/transactions/{id}` | GET | Trạng thái giao dịch |
+| `/api/kds/stream?kitchenId=` | GET | SSE đơn bếp realtime |
+| `/api/kds/orders?kitchenId=` | GET | Danh sách đơn bếp đang làm |
+| `/api/kds/orders/{id}/status?status=` | POST | Đổi trạng thái (PREPARING/READY/SERVED) |
+
+**Kafka topics**: consume `order.confirmed`; produce `payment.success`, `payment.failed`, `kitchen.order.created`, `kitchen.food.ready`.
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
@@ -186,7 +210,7 @@ curl -X POST http://localhost:8082/api/dishes/sync-embedding
 - [x] Phase 1 — API Gateway (JWT, Token Bucket rate limit, Circuit Breaker)
 - [x] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
 - [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG, AI review job)
-- [ ] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
+- [x] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
 - [ ] Phase 5 — MCP Server
 - [ ] Phase 6 — AI Assistant (MCP client, chat memory, SSE)
 
