@@ -1,0 +1,82 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: ai-assistant-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  ai:
+    openai:
+      # Key mẫu để service khởi động khi chưa cấu hình. Khi key vẫn là demo-not-set,
+      # AiChatService tự chuyển sang chế độ DEMO (không gọi OpenAI).
+      api-key: ${OPENAI_API_KEY:demo-not-set}
+      chat:
+        options:
+          model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+          temperature: ${OPENAI_TEMPERATURE:0.7}
+    model:
+      # none = tắt ChatModel; openai = bật LLM (cần OPENAI_API_KEY thật để trả lời)
+      chat: ${SPRING_AI_CHAT:openai}
+    mcp:
+      client:
+        # Tắt auto-config: McpClientConfig tự dựng transport để gắn OAuth2 client-credentials.
+        enabled: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+ai:
+  assistant:
+    mode: ${AI_MODE:auto}
+    memory:
+      max-messages: ${AI_MEMORY_MAX_MESSAGES:50}
+      ttl: ${AI_MEMORY_TTL:24h}
+      key-prefix: "chat:memory:"
+    mcp:
+      enabled: ${MCP_CLIENT_ENABLED:true}
+      base-url: ${MCP_SERVER_URL:http://localhost:8084}
+      endpoint: ${MCP_ENDPOINT:/mcp}
+      request-timeout: ${MCP_REQUEST_TIMEOUT:30s}
+      connect-timeout: ${MCP_CONNECT_TIMEOUT:5s}
+      initialize-on-startup: ${MCP_INITIALIZE_ON_STARTUP:true}
+      auth:
+        enabled: ${MCP_AUTH_ENABLED:true}
+        token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/token}
+        client-id: ${MCP_CLIENT_ID:mcp-client}
+        client-secret: ${MCP_CLIENT_SECRET:mcp-client-secret}
+        scope: ${MCP_CLIENT_SCOPE:mcp:read mcp:write}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+logging:
+  level:
+    com.booking.ai: INFO
+    io.modelcontextprotocol: INFO

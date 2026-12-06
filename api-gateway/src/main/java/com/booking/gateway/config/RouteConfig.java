@@ -26,6 +26,7 @@ public class RouteConfig {
     private static final String BOOKING_ORDER = "lb://booking-order-service";
     private static final String MENU_REVIEW = "lb://menu-review-service";
     private static final String PAYMENT_KITCHEN = "lb://payment-kitchen-service";
+    private static final String AI_ASSISTANT = "lb://ai-assistant-service";
 
     private final TokenBucketRateLimiterGatewayFilterFactory rateLimiter;
     private final RateLimitProperties rateLimitProperties;
@@ -64,6 +65,13 @@ public class RouteConfig {
                         .path("/api/kds/**")
                         .filters(f -> resilience(rateLimit(f, "kds"), "paymentKitchenCB", "payment-kitchen"))
                         .uri(PAYMENT_KITCHEN))
+                .route("ai-assistant", r -> r
+                        .path("/api/ai/**")
+                        // SSE: tắt response-timeout 10s toàn cục cho route này, và không bọc
+                        // CircuitBreaker/TimeLimiter để stream dài không bị cắt.
+                        .filters(f -> rateLimit(f, "ai"))
+                        .metadata("response-timeout", -1)
+                        .uri(AI_ASSISTANT))
                 .build();
     }
 
