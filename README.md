@@ -80,12 +80,12 @@ cp .env.example .env      # rồi điền OPENAI_API_KEY, MCP_CLIENT_SECRET nế
 # 2. Khởi động hạ tầng
 docker compose up -d postgres redis kafka keycloak
 
-# 3. Build toàn bộ
-mvn clean install -DskipTests
+# 3. Build toàn bộ (Maven project nằm trong backend/)
+mvn -f backend/pom.xml clean install -DskipTests
 
 # 4. Chạy service discovery
 docker compose up -d --build eureka
-# hoặc: mvn -pl eureka-server spring-boot:run
+# hoặc: mvn -f backend/pom.xml -pl eureka-server spring-boot:run
 
 # 5. Chạy các service nghiệp vụ (Docker)
 docker compose up -d --build api-gateway booking-order-service menu-review-service \
@@ -98,12 +98,12 @@ docker compose --profile observability up -d zipkin prometheus loki promtail gra
 Chạy bằng Maven (mỗi service một terminal):
 
 ```bash
-mvn -pl api-gateway spring-boot:run
-mvn -pl booking-order-service spring-boot:run
-mvn -pl menu-review-service spring-boot:run
-mvn -pl payment-kitchen-service spring-boot:run
-mvn -pl mcp-server-service spring-boot:run
-mvn -pl ai-assistant-service spring-boot:run
+mvn -f backend/pom.xml -pl api-gateway spring-boot:run
+mvn -f backend/pom.xml -pl booking-order-service spring-boot:run
+mvn -f backend/pom.xml -pl menu-review-service spring-boot:run
+mvn -f backend/pom.xml -pl payment-kitchen-service spring-boot:run
+mvn -f backend/pom.xml -pl mcp-server-service spring-boot:run
+mvn -f backend/pom.xml -pl ai-assistant-service spring-boot:run
 ```
 
 Endpoint kiểm tra:

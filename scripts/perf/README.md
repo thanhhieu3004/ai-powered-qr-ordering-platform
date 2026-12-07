@@ -4,7 +4,7 @@ Các bài test dưới đây chạy trên stack local đã khởi động:
 
 ```bash
 docker compose up -d postgres redis kafka keycloak eureka
-mvn clean install -DskipTests
+mvn -f backend/pom.xml clean install -DskipTests
 docker compose up -d --build
 ```
 
@@ -35,7 +35,7 @@ Yêu cầu [ghz](https://github.com/bojand/ghz):
 DISH_ID=$(curl -s http://localhost:8082/api/dishes | jq -r '.data[0].id')
 
 ghz --insecure \
-  --proto shared/shared-proto/src/main/proto/menu.proto \
+  --proto backend/shared/shared-proto/src/main/proto/menu.proto \
   --call com.booking.menu.MenuService/GetDishDetail \
   -d "{\"dish_id\":\"$DISH_ID\"}" \
   -n 10000 -c 100 \
@@ -77,7 +77,7 @@ curl -s http://localhost:8083/actuator/metrics/jvm.memory.used | jq
 Unit test mô phỏng crash/publish lỗi:
 
 ```bash
-mvn -pl booking-order-service -Dtest=OutboxPublisherTest test
+mvn -f backend/pom.xml -pl booking-order-service -Dtest=OutboxPublisherTest test
 ```
 
 Kiểm thử thủ công:

@@ -108,7 +108,7 @@ services:
   # ----------------------------------------------------------
   eureka:
     build:
-      context: ./eureka-server
+      context: ./backend/eureka-server
       dockerfile: Dockerfile
     container_name: eureka
     ports:
@@ -129,8 +129,8 @@ services:
   # ----------------------------------------------------------
   api-gateway:
     build:
-      context: ./api-gateway
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: api-gateway/Dockerfile
     container_name: api-gateway
     ports:
       - "8087:8087"
@@ -156,7 +156,7 @@ services:
 
   booking-order-service:
     build:
-      context: .
+      context: ./backend
       dockerfile: booking-order-service/Dockerfile
     container_name: booking-order-service
     ports:
@@ -185,7 +185,7 @@ services:
 
   menu-review-service:
     build:
-      context: .
+      context: ./backend
       dockerfile: menu-review-service/Dockerfile
     container_name: menu-review-service
     ports:
@@ -219,7 +219,7 @@ services:
 
   payment-kitchen-service:
     build:
-      context: .
+      context: ./backend
       dockerfile: payment-kitchen-service/Dockerfile
     container_name: payment-kitchen-service
     ports:
@@ -248,7 +248,7 @@ services:
 
   mcp-server-service:
     build:
-      context: .
+      context: ./backend
       dockerfile: mcp-server-service/Dockerfile
     container_name: mcp-server-service
     ports:
@@ -273,7 +273,7 @@ services:
 
   ai-assistant-service:
     build:
-      context: .
+      context: ./backend
       dockerfile: ai-assistant-service/Dockerfile
     container_name: ai-assistant-service
     ports:

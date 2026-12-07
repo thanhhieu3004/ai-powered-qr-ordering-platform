@@ -1,4 +1,4 @@
-# Build context = repo root (cần shared modules). Ví dụ:
+# Build context = backend/ (cần shared modules). Ví dụ (chạy từ backend/):
 #   docker build -f mcp-server-service/Dockerfile -t mcp-server-service .
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build
