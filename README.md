@@ -34,6 +34,19 @@ Client ──▶ API Gateway ──▶ booking-order-service ──(gRPC)──�
                           ai-assistant-service (ChatClient, Redis ChatMemory, SSE)
 ```
 
+## Cấu trúc repository
+
+```
+booking-order-microservices/
+├── backend/     # Maven multi-module: api-gateway, booking-order, menu-review,
+│                # payment-kitchen, mcp-server, ai-assistant, eureka-server, shared
+├── frontend/    # Next.js 15 + TypeScript + Tailwind (xem frontend/README.md)
+├── infra/       # Keycloak realm, PostgreSQL init, observability
+├── scripts/     # e2e smoke test, perf
+├── docs/        # plan, Postman collection, MCP config
+└── docker-compose.yml
+```
+
 ## Tech stack
 
 | Thành phần | Version |
@@ -315,6 +328,24 @@ pwsh ./scripts/e2e-smoke.ps1
 
 **Bộ sưu tập Postman**: [`docs/postman/booking-order-microservices.postman_collection.json`](docs/postman/booking-order-microservices.postman_collection.json) — có sẵn test script tự lưu `token`, `tableId`, `bookingId`, `orderId`, `dishId`, `sessionId`.
 
+## Frontend (Web UI)
+
+Giao diện Next.js trong `frontend/`, gọi tập trung qua API Gateway (`http://localhost:8087`).
+
+```bash
+cd frontend
+npm install
+cp .env.example .env.local     # chỉnh gateway/Keycloak nếu khác mặc định
+npm run dev                    # http://localhost:3000
+```
+
+- **Khách hàng**: thực đơn + tìm món RAG, đặt bàn (SSE trạng thái), gọi món, thanh toán VNPay/MoMo.
+- **Nhân viên**: Kitchen Display realtime (SSE).
+- **Quản trị**: CRUD món / danh mục / combo, sync embedding.
+- **Trợ lý AI**: chat streaming (SSE) + gọi trực tiếp MCP tool.
+
+Đăng nhập bằng tài khoản demo (`customer/customer`, `waiter/waiter`, `admin/admin`). Chi tiết ở [`frontend/README.md`](frontend/README.md).
+
 ## Trạng thái triển khai
 
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
@@ -326,5 +357,6 @@ pwsh ./scripts/e2e-smoke.ps1
 - [x] Phase 5 — MCP Server (Tools/Resources/Prompts, OAuth2)
 - [x] Phase 6 — AI Assistant (MCP client, Redis ChatMemory, SSE streaming)
 - [x] Phase 7 — Integration test, observability (Prometheus/Grafana/Zipkin/Loki), Postman, docs
+- [x] **Phase 8** — Frontend (Next.js + TypeScript + Tailwind): menu/RAG, booking (SSE), order/payment, KDS (SSE), admin, AI chat (SSE)
 
 Xem plan chi tiết tại `.opencode/plan/booking-order-microservices.md`.
