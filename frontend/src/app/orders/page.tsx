@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/field';
 import { Badge, PageHeader, Spinner } from '@/components/ui/misc';
-import { useTables } from '@/hooks/use-bookings';
+import { useTables } from '@/hooks/use-tables';
 import { useCreateOrder } from '@/hooks/use-orders';
 import { ORDERABLE_TABLE_STATUS, TABLE_STATUS_COLOR, TABLE_STATUS_LABEL } from '@/lib/constants';
 import { getTracked, track, type TrackedRef } from '@/lib/tracked';
@@ -66,7 +66,7 @@ function OrdersContent() {
               <Spinner />
             ) : orderableTables.length === 0 ? (
               <p className="text-sm text-slate-500">
-                Không có bàn nào đang ở trạng thái phục vụ. Hãy check-in một đặt bàn trước.
+                Không có bàn nào sẵn sàng gọi món. Khách quét QR trên bàn để mở đơn mới.
               </p>
             ) : (
               <>
@@ -144,7 +144,7 @@ function OrdersContent() {
 
 export default function OrdersPage() {
   return (
-    <RequireAuth>
+    <RequireAuth roles={['ADMIN', 'WAITER']}>
       <OrdersContent />
     </RequireAuth>
   );

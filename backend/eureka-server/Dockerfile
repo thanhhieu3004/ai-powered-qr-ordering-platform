@@ -1,10 +1,14 @@
+# syntax=docker/dockerfile:1
+
 # ---------- build stage ----------
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn -q -B -DskipTests dependency:go-offline || true
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q -B -DskipTests dependency:go-offline || true
 COPY src ./src
-RUN mvn -q -B clean package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q -B clean package -DskipTests
 
 # ---------- runtime stage ----------
 FROM eclipse-temurin:21-jre-alpine

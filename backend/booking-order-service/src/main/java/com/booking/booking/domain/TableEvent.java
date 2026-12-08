@@ -1,11 +1,9 @@
 package com.booking.booking.domain;
 
 /**
- * Sự kiện chuyển trạng thái bàn.
+ * Sự kiện chuyển trạng thái bàn. Không còn RESERVE/CHECK_IN vì đã bỏ đặt bàn.
  */
 public enum TableEvent {
-    RESERVE,
-    CHECK_IN,
     START_ORDER,
     PAY,
     COMPLETE,

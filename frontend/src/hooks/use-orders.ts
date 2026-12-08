@@ -13,6 +13,15 @@ export function useOrder(id: string | null, refetchInterval?: number) {
   });
 }
 
+export function useTableOrders(tableId: number | null, refetchInterval?: number) {
+  return useQuery({
+    queryKey: ['orders', 'table', tableId],
+    queryFn: () => apiGet<Order[]>(`/api/orders/by-table/${tableId}`),
+    enabled: tableId != null,
+    refetchInterval,
+  });
+}
+
 export function useCreateOrder() {
   const qc = useQueryClient();
   return useMutation({

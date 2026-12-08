@@ -6,8 +6,8 @@ import { AuthProvider } from '@/providers/auth-provider';
 import { AppShell } from '@/components/layout/app-shell';
 
 export const metadata: Metadata = {
-  title: 'Booking & Order',
-  description: 'Đặt bàn + đặt món online cho nhà hàng (microservices demo)',
+  title: 'QR Order',
+  description: 'Gọi món tại bàn bằng QR cho nhà hàng (microservices demo)',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

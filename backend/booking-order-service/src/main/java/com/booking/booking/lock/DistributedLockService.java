@@ -13,7 +13,7 @@ import java.util.function.Supplier;
  * Khoá phân tán theo tài nguyên (bàn / đơn) bằng Redisson.
  *
  * <p>Dùng {@code tryLock} có thời gian chờ + lease time (TTL) để tránh deadlock khi
- * instance giữ khoá bị chết. Các thao tác nhạy cảm (RESERVE, CHECK_IN, CREATE_ORDER)
+ * instance giữ khoá bị chết. Các thao tác nhạy cảm (CREATE_ORDER, ADD_ITEM, PAY)
  * được bao ngoài transaction để không giữ khoá lâu hơn cần thiết.</p>
  */
 @Component

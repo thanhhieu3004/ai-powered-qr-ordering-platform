@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Search, Sparkles } from 'lucide-react';
+import { QrCode, Search, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, EmptyState, Spinner } from '@/components/ui/misc';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -57,6 +57,17 @@ export default function MenuPage() {
         title="Thực đơn"
         description="Xem món, combo và tìm món theo mô tả tự nhiên (pgvector RAG)."
       />
+
+      <Card className="mb-6 border-brand-200 bg-brand-50">
+        <CardContent className="flex items-center gap-3 p-4 text-sm text-slate-600">
+          <QrCode className="h-5 w-5 shrink-0 text-brand-600" />
+          <span>
+            Bạn đang xem thực đơn ở chế độ chỉ xem. Để{' '}
+            <span className="font-semibold text-brand-700">gọi món và xem đơn của bàn</span>, hãy quét mã QR
+            trên bàn.
+          </span>
+        </CardContent>
+      </Card>
 
       <Card className="mb-6">
         <CardHeader>

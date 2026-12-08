@@ -18,9 +18,9 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Trang chủ' },
   { href: '/menu', label: 'Thực đơn' },
-  { href: '/booking', label: 'Đặt bàn' },
-  { href: '/orders', label: 'Đơn hàng' },
-  { href: '/ai', label: 'Trợ lý AI', icon: <Sparkles className="h-4 w-4" /> },
+  { href: '/orders', label: 'Đơn hàng', roles: ['ADMIN', 'WAITER'] },
+  // Trợ lý AI đầy đủ chỉ dành cho nhân viên; khách dùng trợ lý AI trong trang gọi món QR.
+  { href: '/ai', label: 'Trợ lý AI', icon: <Sparkles className="h-4 w-4" />, roles: ['ADMIN', 'WAITER'] },
   { href: '/kds', label: 'Bếp', icon: <ChefHat className="h-4 w-4" />, roles: ['ADMIN', 'WAITER'] },
   { href: '/admin', label: 'Quản trị', icon: <Settings className="h-4 w-4" />, roles: ['ADMIN'] },
 ];

@@ -1,9 +1,9 @@
 # booking-order-microservices
 
-Hệ thống **Đặt bàn + Đặt món online** cho nhà hàng, xây dựng theo kiến trúc microservices với các kĩ thuật nâng cao:
+Hệ thống **gọi món tại bàn bằng QR** cho nhà hàng, xây dựng theo kiến trúc microservices với các kĩ thuật nâng cao:
 
 - Redis **Token Bucket** Rate Limiting (API Gateway)
-- **Redisson Distributed Lock** (khoá bàn khi đặt)
+- **Redisson Distributed Lock** (khoá bàn khi gọi món)
 - **State Machine** cho trạng thái bàn & đơn
 - **Transactional Outbox** (đồng bộ event qua Kafka, không mất event)
 - **gRPC** giữa `booking-order-service` ↔ `menu-review-service`
@@ -17,13 +17,13 @@ Hệ thống **Đặt bàn + Đặt món online** cho nhà hàng, xây dựng th
 
 ```
 Client ──▶ API Gateway ──▶ booking-order-service ──(gRPC)──▶ menu-review-service
-             (JWT,           (Booking, Order,                  (Menu, Stock, Review,
+             (JWT,           (Table + QR, Order,               (Menu, Stock,
               Rate Limit,      State Machine,                   gRPC Server, Lua,
               Routing)         Redisson Lock, Outbox)          pgvector RAG)
                                     │                                   │
                                     │ Kafka                             │ Kafka
                                     ▼                                   ▼
-                          payment-kitchen-service            (promo stock, review events)
+                          payment-kitchen-service            (promo stock events)
                           (Payment Strategy, Idempotency,
                            KDS SSE / WebSocket)
                                     ▲
@@ -67,8 +67,8 @@ booking-order-microservices/
 |---|---:|---|
 | `eureka-server` | 8761 | Service discovery |
 | `api-gateway` | 8087 | Entry point, JWT, rate limit |
-| `booking-order-service` | 8081 | Core booking + ordering |
-| `menu-review-service` | 8082 | Menu, stock, review, gRPC |
+| `booking-order-service` | 8081 | Core bàn + QR + ordering |
+| `menu-review-service` | 8082 | Menu, stock, gRPC |
 | `payment-kitchen-service` | 8083 | Payment + KDS |
 | `mcp-server-service` | 8084 | MCP server cho AI |
 | `ai-assistant-service` | 8085 | Chat AI (MCP client) |
@@ -86,40 +86,29 @@ booking-order-microservices/
 
 ## Chạy local
 
+Cách duy nhất: build và chạy toàn bộ stack bằng Docker. Maven/JDK/Node chạy **bên trong** container nên máy host **không cần cài** gì thêm.
+
 ```bash
 # 1. Tạo file env
 cp .env.example .env      # rồi điền OPENAI_API_KEY, MCP_CLIENT_SECRET nếu cần
 
-# 2. Khởi động hạ tầng
-docker compose up -d postgres redis kafka keycloak
+# 2. Build + chạy toàn bộ (lần đầu có thể mất vài phút)
+docker compose up -d --build
 
-# 3. Build toàn bộ (Maven project nằm trong backend/)
-mvn -f backend/pom.xml clean install -DskipTests
-
-# 4. Chạy service discovery
-docker compose up -d --build eureka
-# hoặc: mvn -f backend/pom.xml -pl eureka-server spring-boot:run
-
-# 5. Chạy các service nghiệp vụ (Docker)
-docker compose up -d --build api-gateway booking-order-service menu-review-service \
-  payment-kitchen-service mcp-server-service ai-assistant-service
-
-# 6. (tuỳ chọn) Bật observability: Prometheus + Grafana + Zipkin + Loki
-docker compose --profile observability up -d zipkin prometheus loki promtail grafana
+# 3. (tuỳ chọn) Bật observability: Prometheus + Grafana + Zipkin + Loki
+docker compose --profile observability up -d --build
 ```
 
-Chạy bằng Maven (mỗi service một terminal):
+Sau khi sửa code, chạy lại đúng lệnh trên — Docker tự build lại image của service thay đổi rồi khởi động lại:
 
 ```bash
-mvn -f backend/pom.xml -pl api-gateway spring-boot:run
-mvn -f backend/pom.xml -pl booking-order-service spring-boot:run
-mvn -f backend/pom.xml -pl menu-review-service spring-boot:run
-mvn -f backend/pom.xml -pl payment-kitchen-service spring-boot:run
-mvn -f backend/pom.xml -pl mcp-server-service spring-boot:run
-mvn -f backend/pom.xml -pl ai-assistant-service spring-boot:run
+docker compose up -d --build                        # build lại tất cả
+docker compose up -d --build booking-order-service  # hoặc chỉ build lại service vừa sửa
 ```
 
 Endpoint kiểm tra:
+- Ứng dụng (web): http://localhost:3000
+- API Gateway: http://localhost:8087
 - Eureka: http://localhost:8761
 - Keycloak: http://localhost:8180 (admin / admin)
 
@@ -153,47 +142,44 @@ curl -s -X POST http://localhost:8180/realms/restaurant-realm/protocol/openid-co
 Gọi thử qua gateway:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" http://localhost:8087/api/tables/available
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8087/api/tables
 ```
 
 ## Booking-Order Service (Phase 2)
 
-Core nghiệp vụ đặt bàn + gọi món (`:8081`).
+Core nghiệp vụ **bàn + QR gọi món** (`:8081`).
 
 **Kỹ thuật chính**
-- **State machine** cho bàn (`EMPTY → RESERVED → OCCUPIED → ORDERING → PAID → EMPTY`, nhánh `CANCELLED`) và đơn (`DRAFT → CONFIRMED → PREPARING → READY → SERVED → PAID`).
+- **QR ordering**: mỗi bàn có `qrCode` (UUID) + ảnh QR; khách quét QR → trang công khai `/t/{qrCode}` → gọi món trực tiếp.
+- **State machine** cho bàn (`EMPTY → ORDERING → PAID → EMPTY`, nhánh `CANCELLED`) và đơn (`DRAFT → CONFIRMED → PREPARING → READY → SERVED → PAID`).
 - **Redisson distributed lock** theo bàn/đơn; khoá bao ngoài transaction, có lease time chống deadlock.
 - **Transactional Outbox**: event ghi cùng transaction nghiệp vụ, publisher nền (`@Scheduled` 1s) đẩy sang Kafka theo topic = `eventType` (at-least-once).
 - **gRPC client** gọi `menu-review-service` để lấy giá/tên món và check tồn kho trước khi xác nhận đơn.
-- **SSE** `GET /api/bookings/{id}/status` đẩy trạng thái realtime.
-- **Idempotency**: header `Idempotency-Key` bắt buộc khi tạo booking.
+- **SSE** `GET /api/tables/{id}/status` đẩy trạng thái realtime theo bàn.
 
 **API chính**
 
 | Endpoint | Method | Mô tả |
 |---|---|---|
-| `/api/tables` | GET | Danh sách bàn |
-| `/api/tables/available` | GET | Bàn trống theo `startTime`, `endTime`, `partySize` |
-| `/api/bookings` | POST | Đặt bàn (cần `Idempotency-Key`) |
-| `/api/bookings/{id}/checkin` | POST | Check-in |
-| `/api/bookings/{id}/cancel` | POST | Hủy đặt bàn |
-| `/api/bookings/{id}/status` | GET | SSE trạng thái |
-| `/api/orders` | POST | Tạo đơn |
+| `/api/tables` | GET | Danh sách bàn kèm mã QR |
+| `/api/tables/by-qr/{qrCode}` | GET | Tra cứu bàn theo QR (public) |
+| `/api/tables/{id}/qr` | GET | Ảnh QR dạng PNG để in |
+| `/api/tables/{id}/status` | GET | SSE trạng thái bàn/đơn |
+| `/api/orders` | POST | Tạo đơn cho bàn |
 | `/api/orders/{id}/items` | POST | Thêm món (lấy giá qua gRPC) |
 | `/api/orders/{id}/confirm` | POST | Xác nhận (check tồn kho qua gRPC) |
 | `/api/orders/{id}/prepare\|ready\|serve\|pay\|cancel` | POST | Chuyển trạng thái đơn |
 
-**Kafka topics**: `booking.created`, `booking.checked_in`, `booking.cancelled`, `table.status.changed`, `order.created`, `order.confirmed`, `order.status.changed`, `order.paid`, `order.cancelled`.
+**Kafka topics**: `table.status.changed`, `order.created`, `order.confirmed`, `order.status.changed`, `order.paid`, `order.cancelled`.
 
 ## Menu-Review Service (Phase 3)
 
-Menu, tồn kho, khuyến mãi, review (`:8082` REST, `:9082` gRPC).
+Menu, tồn kho, khuyến mãi (`:8082` REST, `:9082` gRPC).
 
 **Kỹ thuật chính**
 - **gRPC server** (`MenuService`): check giá + tồn kho, batch check, dish detail và RAG search cho booking-order.
 - **Lua script Redis** trừ suất khuyến mãi atomic (`promo:stock:{dishId}`) — không race condition.
 - **pgvector + RAG**: cột `embedding vector(1536)`, tìm món theo mô tả tự nhiên bằng cosine `<=>`. Chưa cấu hình OpenAI sẽ fallback tìm theo từ khoá.
-- **Job AI phân tích sentiment** review định kỳ (mặc định 2h sáng); dùng LLM nếu có, fallback heuristic theo rating.
 - **Kafka**: consume `order.confirmed` → trừ tồn kho và phát `dish.stock.changed` / `promo.stock.depleted`.
 
 **Bật RAG bằng OpenAI** (mặc định tắt để chạy không cần key):
@@ -206,7 +192,7 @@ export SPRING_AI_CHAT=openai
 curl -X POST http://localhost:8082/api/dishes/sync-embedding
 ```
 
-**API chính**: `/api/categories`, `/api/dishes` (CRUD), `/api/dishes/rag`, `/api/dishes/sync-embedding`, `/api/combos`, `/api/dishes/{id}/reviews`.
+**API chính**: `/api/categories`, `/api/dishes` (CRUD), `/api/dishes/rag`, `/api/dishes/sync-embedding`, `/api/combos`.
 
 ## Payment-Kitchen Service (Phase 4)
 
@@ -236,7 +222,7 @@ Thanh toán + Kitchen Display System (`:8083`).
 
 MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
 
-**Tools (4)**: `find_dish_rag`, `check_table_availability`, `create_booking`, `get_order_status`.
+**Tools (3)**: `find_dish_rag`, `find_table_by_qr`, `get_order_status`.
 **Resources**: `menu://today`, `policy://deposit`. **Prompt**: `combo_recommendation`.
 
 **Bảo mật**: OAuth2 Resource Server (Keycloak), yêu cầu scope `mcp:read`/`mcp:write` cấp cho client `mcp-client` (xem `infra/keycloak/restaurant-realm.json`). Tắt cục bộ khi test bằng `MCP_SECURITY_ENABLED=false`.
@@ -314,7 +300,7 @@ docker compose --profile observability up -d zipkin prometheus loki promtail gra
 Xem log theo service trong Grafana → **Explore** → datasource **Loki** → query
 `{service="booking-order-service"}` (label `service` lấy từ tên service compose).
 
-**E2E smoke test** (health → JWT → booking → check-in → order → gRPC confirm → KDS → payment → AI/MCP/SSE):
+**E2E smoke test** (health → JWT → bàn/QR → order → gRPC confirm → KDS → payment → AI/MCP/SSE):
 
 ```powershell
 pwsh ./scripts/e2e-smoke.ps1
@@ -326,22 +312,22 @@ pwsh ./scripts/e2e-smoke.ps1
 - `scripts/perf/README.md`: gRPC (`ghz`), Lua promo atomic (`redis-benchmark`), SSE 500 kết nối (`oha`).
 - `mvn -pl booking-order-service -Dtest=OutboxPublisherTest test`: mô phỏng Kafka lỗi, event không mất và được publish lại khi Kafka sống.
 
-**Bộ sưu tập Postman**: [`docs/postman/booking-order-microservices.postman_collection.json`](docs/postman/booking-order-microservices.postman_collection.json) — có sẵn test script tự lưu `token`, `tableId`, `bookingId`, `orderId`, `dishId`, `sessionId`.
+**Bộ sưu tập Postman**: [`docs/postman/booking-order-microservices.postman_collection.json`](docs/postman/booking-order-microservices.postman_collection.json) — có sẵn test script tự lưu `token`, `tableId`, `qrCode`, `orderId`, `dishId`, `sessionId`.
 
 ## Frontend (Web UI)
 
 Giao diện Next.js trong `frontend/`, gọi tập trung qua API Gateway (`http://localhost:8087`).
 
+Frontend được build và chạy cùng toàn bộ stack (xem mục **Chạy local**):
+
 ```bash
-cd frontend
-npm install
-cp .env.example .env.local     # chỉnh gateway/Keycloak nếu khác mặc định
-npm run dev                    # http://localhost:3000
+docker compose up -d --build
+# → http://localhost:3000
 ```
 
-- **Khách hàng**: thực đơn + tìm món RAG, đặt bàn (SSE trạng thái), gọi món, thanh toán VNPay/MoMo.
+- **Khách hàng**: quét QR trên bàn → thực đơn + tìm món RAG → gọi món (SSE trạng thái), thanh toán VNPay/MoMo.
 - **Nhân viên**: Kitchen Display realtime (SSE).
-- **Quản trị**: CRUD món / danh mục / combo, sync embedding.
+- **Quản trị**: CRUD món / danh mục / combo, quản lý bàn & mã QR, sync embedding.
 - **Trợ lý AI**: chat streaming (SSE) + gọi trực tiếp MCP tool.
 
 Đăng nhập bằng tài khoản demo (`customer/customer`, `waiter/waiter`, `admin/admin`). Chi tiết ở [`frontend/README.md`](frontend/README.md).
@@ -352,7 +338,7 @@ npm run dev                    # http://localhost:3000
 - [x] **Phase 0.5** — Shared module (protobuf + common)
 - [x] Phase 1 — API Gateway (JWT, Token Bucket rate limit, Circuit Breaker)
 - [x] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
-- [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG, AI review job)
+- [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG)
 - [x] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
 - [x] Phase 5 — MCP Server (Tools/Resources/Prompts, OAuth2)
 - [x] Phase 6 — AI Assistant (MCP client, Redis ChatMemory, SSE streaming)

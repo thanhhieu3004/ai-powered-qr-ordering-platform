@@ -1,5 +1,8 @@
 server:
   port: 8087
+  # JWT Keycloak nhiều role/claim vượt mặc định 8KB (Netty) -> 431/TooLongHeader.
+  # Đây là property đúng cho Reactor Netty (server.netty.max-header-size KHÔNG tồn tại).
+  max-http-request-header-size: ${MAX_HEADER_SIZE:65536}
   # Giữ kết nối SSE lâu dài không bị timeout phía server
   netty:
     connection-timeout: 30s
@@ -52,11 +55,6 @@ gateway:
   rate-limit:
     enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
     limits:
-      bookings:
-        capacity: 10
-        refill-rate: 10
-        requested-tokens: 1
-        ttl-seconds: 60
       orders:
         capacity: 20
         refill-rate: 20

@@ -73,6 +73,17 @@
         </dependencies>
     </dependencyManagement>
 
+    <dependencies>
+        <!-- Devtools: tự restart khi class trong target/classes đổi (chế độ dev mount bytecode).
+             optional=true -> KHÔNG bị đóng vào fat jar production, không ảnh hưởng prod. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-devtools</artifactId>
+            <scope>runtime</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+
     <build>
         <pluginManagement>
             <plugins>

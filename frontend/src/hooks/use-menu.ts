@@ -9,8 +9,6 @@ import type {
   ComboRequest,
   Dish,
   DishRequest,
-  Review,
-  ReviewRequest,
   SyncEmbeddingResponse,
 } from '@/types/domain';
 
@@ -42,22 +40,6 @@ export function useCombos() {
     queryKey: ['combos'],
     queryFn: () => apiGet<Combo[]>('/api/combos'),
     retry: false,
-  });
-}
-
-export function useReviews(dishId: string) {
-  return useQuery({
-    queryKey: ['reviews', dishId],
-    queryFn: () => apiGet<Review[]>(`/api/dishes/${dishId}/reviews`),
-    enabled: !!dishId,
-  });
-}
-
-export function useCreateReview(dishId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: ReviewRequest) => apiPost<Review>(`/api/dishes/${dishId}/reviews`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['reviews', dishId] }),
   });
 }
 

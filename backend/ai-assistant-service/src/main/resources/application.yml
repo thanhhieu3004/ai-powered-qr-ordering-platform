@@ -1,5 +1,8 @@
 server:
   port: 8085
+  # JWT/header lớn (nhiều role/claim) vượt mặc định 8KB của Netty -> nâng lên 64KB.
+  # server.netty.max-header-size là property không tồn tại (bị bỏ qua).
+  max-http-request-header-size: ${MAX_HEADER_SIZE:65536}
 
 spring:
   application:
@@ -9,11 +12,22 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       timeout: 2s
+  kafka:
+    # Dùng để lắng nghe table.status.changed -> reset chat memory khi bàn được dọn.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    consumer:
+      group-id: ai-assistant-service
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      missing-topics-fatal: false
   ai:
     openai:
       # Key mẫu để service khởi động khi chưa cấu hình. Khi key vẫn là demo-not-set,
       # AiChatService tự chuyển sang chế độ DEMO (không gọi OpenAI).
       api-key: ${OPENAI_API_KEY:demo-not-set}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
       chat:
         options:
           model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
@@ -44,6 +58,8 @@ ai:
       max-messages: ${AI_MEMORY_MAX_MESSAGES:50}
       ttl: ${AI_MEMORY_TTL:24h}
       key-prefix: "chat:memory:"
+      # Xoá hội thoại của bàn khi bàn chuyển về EMPTY (dọn bàn xong) - qua Kafka table.status.changed.
+      reset-on-table-cleared: ${AI_MEMORY_RESET_ON_TABLE_CLEARED:true}
     mcp:
       enabled: ${MCP_CLIENT_ENABLED:true}
       base-url: ${MCP_SERVER_URL:http://localhost:8084}

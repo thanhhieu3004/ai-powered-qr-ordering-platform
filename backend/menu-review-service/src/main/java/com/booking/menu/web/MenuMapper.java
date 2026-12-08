@@ -3,7 +3,6 @@ package com.booking.menu.web;
 import com.booking.menu.domain.Category;
 import com.booking.menu.domain.Combo;
 import com.booking.menu.domain.Dish;
-import com.booking.menu.domain.DishReview;
 import com.booking.menu.web.dto.MenuDtos;
 
 import java.util.Arrays;
@@ -34,11 +33,6 @@ public final class MenuMapper {
                 .toList();
         return new MenuDtos.ComboResponse(combo.getId(), combo.getName(), combo.getDescription(),
                 combo.getDiscountPercent(), combo.isActive(), items);
-    }
-
-    public static MenuDtos.ReviewResponse toReview(DishReview review) {
-        return new MenuDtos.ReviewResponse(review.getId(), review.getDishId(), review.getCustomerPhone(),
-                review.getRating(), review.getComment(), review.getSentiment(), review.getCreatedAt());
     }
 
     public static List<String> toList(String csv) {

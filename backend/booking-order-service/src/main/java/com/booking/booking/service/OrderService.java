@@ -14,8 +14,8 @@ import com.booking.booking.lock.DistributedLockService;
 import com.booking.booking.outbox.OutboxWriter;
 import com.booking.booking.repository.CustomerOrderRepository;
 import com.booking.booking.statemachine.OrderStateMachine;
-import com.booking.booking.stream.BookingStatusStream;
 import com.booking.booking.stream.StatusUpdate;
+import com.booking.booking.stream.TableStatusStream;
 import com.booking.booking.web.dto.OrderDtos;
 import com.booking.booking.web.mapper.OrderMapper;
 import com.booking.common.dto.ErrorCode;
@@ -47,20 +47,21 @@ public class OrderService {
     private final OrderMapper orderMapper;
     private final OrderStateMachine orderStateMachine;
     private final MenuGrpcClient menuGrpcClient;
-    private final BookingStatusStream statusStream;
+    private final TableStatusStream statusStream;
     private final TransactionTemplate transactionTemplate;
 
     public OrderDtos.OrderResponse create(OrderDtos.CreateOrderRequest request) {
         OrderDtos.OrderResponse response = lockService.executeWithLock(lockService.tableLock(request.tableId()), () ->
                 transactionTemplate.execute(status -> {
                     RestaurantTable table = tableService.requireTable(request.tableId());
-                    if (table.getStatus() == TableStatus.OCCUPIED) {
+                    if (table.getStatus() == TableStatus.EMPTY) {
                         tableService.transition(request.tableId(), TableEvent.START_ORDER);
                     } else if (table.getStatus() != TableStatus.ORDERING) {
                         throw BusinessException.conflict(
-                                "Bàn phải ở trạng thái OCCUPIED/ORDERING để gọi món (hiện tại " + table.getStatus() + ")");
+                                "Bàn chưa sẵn sàng gọi món (hiện tại " + table.getStatus()
+                                        + "). Vui lòng thanh toán đơn cũ hoặc liên hệ nhân viên.");
                     }
-                    CustomerOrder order = new CustomerOrder(UUID.randomUUID(), request.bookingId(), request.tableId());
+                    CustomerOrder order = new CustomerOrder(UUID.randomUUID(), request.tableId());
                     orderRepository.save(order);
                     outboxWriter.write("ORDER", order.getId().toString(), KafkaTopics.ORDER_CREATED, createdPayload(order));
                     return orderMapper.toResponse(order);
@@ -167,6 +168,16 @@ public class OrderService {
         return orderMapper.toResponse(order);
     }
 
+    /**
+     * Danh sách đơn của một bàn (mới nhất trước) - phục vụ khách xem đơn của bàn sau khi quét QR.
+     */
+    @Transactional(readOnly = true)
+    public List<OrderDtos.OrderResponse> findByTable(Long tableId) {
+        return orderRepository.findByTableIdWithItems(tableId).stream()
+                .map(orderMapper::toResponse)
+                .toList();
+    }
+
     private CustomerOrder requireOrder(UUID orderId) {
         return orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy đơn " + orderId));
@@ -205,7 +216,7 @@ public class OrderService {
     }
 
     private Events.OrderCreated createdPayload(CustomerOrder order) {
-        return new Events.OrderCreated(order.getId(), order.getBookingId(), order.getTableId(),
+        return new Events.OrderCreated(order.getId(), order.getTableId(),
                 order.getTotalAmount(), List.of());
     }
 
@@ -214,20 +225,17 @@ public class OrderService {
                 .map(item -> new Events.OrderLine(item.getDishId(), item.getDishName(), item.getQuantity(),
                         item.getUnitPrice(), item.getNote()))
                 .toList();
-        return new Events.OrderCreated(order.getId(), order.getBookingId(), order.getTableId(),
+        return new Events.OrderCreated(order.getId(), order.getTableId(),
                 order.getTotalAmount(), lines);
     }
 
     private Events.OrderStatusChanged statusPayload(CustomerOrder order) {
-        return new Events.OrderStatusChanged(order.getId(), order.getBookingId(), order.getTableId(),
+        return new Events.OrderStatusChanged(order.getId(), order.getTableId(),
                 order.getStatus().name(), order.getTotalAmount());
     }
 
     private void publish(OrderDtos.OrderResponse response, String message) {
-        if (response.bookingId() != null) {
-            statusStream.publish(response.bookingId(),
-                    StatusUpdate.order(response.bookingId(), response.tableId(), response.id(),
-                            response.status(), message));
-        }
+        statusStream.publish(response.tableId(),
+                StatusUpdate.order(response.tableId(), response.id(), response.status(), message));
     }
 }

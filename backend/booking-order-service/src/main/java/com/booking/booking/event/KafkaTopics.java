@@ -5,9 +5,6 @@ package com.booking.booking.event;
  */
 public final class KafkaTopics {
 
-    public static final String BOOKING_CREATED = "booking.created";
-    public static final String BOOKING_CHECKED_IN = "booking.checked_in";
-    public static final String BOOKING_CANCELLED = "booking.cancelled";
     public static final String ORDER_CREATED = "order.created";
     public static final String ORDER_CONFIRMED = "order.confirmed";
     public static final String ORDER_STATUS_CHANGED = "order.status.changed";

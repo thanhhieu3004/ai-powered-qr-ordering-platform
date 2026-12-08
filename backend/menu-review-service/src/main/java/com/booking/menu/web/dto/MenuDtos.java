@@ -1,12 +1,10 @@
 package com.booking.menu.web.dto;
 
-import com.booking.menu.domain.Sentiment;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
-import java.time.Instant;
 import java.util.List;
 
 /**
@@ -67,22 +65,6 @@ public final class MenuDtos {
             int discountPercent,
             boolean active,
             List<ComboItemDto> items) {
-    }
-
-    public record ReviewRequest(
-            @NotBlank String customerPhone,
-            @Min(1) @Max(5) int rating,
-            String comment) {
-    }
-
-    public record ReviewResponse(
-            Long id,
-            String dishId,
-            String customerPhone,
-            int rating,
-            String comment,
-            Sentiment sentiment,
-            Instant createdAt) {
     }
 
     public record SyncEmbeddingResponse(int processed, boolean embeddingEnabled) {

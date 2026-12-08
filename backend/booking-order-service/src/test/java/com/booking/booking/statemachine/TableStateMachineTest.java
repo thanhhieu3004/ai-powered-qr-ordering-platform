@@ -12,24 +12,23 @@ class TableStateMachineTest {
     private final TableStateMachine machine = new TableStateMachine();
 
     @Test
-    void happyPathFromEmptyToPaid() {
-        assertThat(machine.fire(TableStatus.EMPTY, TableEvent.RESERVE)).isEqualTo(TableStatus.RESERVED);
-        assertThat(machine.fire(TableStatus.RESERVED, TableEvent.CHECK_IN)).isEqualTo(TableStatus.OCCUPIED);
-        assertThat(machine.fire(TableStatus.OCCUPIED, TableEvent.START_ORDER)).isEqualTo(TableStatus.ORDERING);
+    void happyPathFromEmptyToPaidAndBack() {
+        assertThat(machine.fire(TableStatus.EMPTY, TableEvent.START_ORDER)).isEqualTo(TableStatus.ORDERING);
         assertThat(machine.fire(TableStatus.ORDERING, TableEvent.PAY)).isEqualTo(TableStatus.PAID);
         assertThat(machine.fire(TableStatus.PAID, TableEvent.COMPLETE)).isEqualTo(TableStatus.EMPTY);
     }
 
     @Test
-    void cancelFromReserved() {
-        assertThat(machine.fire(TableStatus.RESERVED, TableEvent.CANCEL)).isEqualTo(TableStatus.CANCELLED);
+    void cancelFromOrdering() {
+        assertThat(machine.fire(TableStatus.ORDERING, TableEvent.CANCEL)).isEqualTo(TableStatus.CANCELLED);
+        assertThat(machine.fire(TableStatus.CANCELLED, TableEvent.COMPLETE)).isEqualTo(TableStatus.EMPTY);
     }
 
     @Test
     void rejectsInvalidTransition() {
         assertThatThrownBy(() -> machine.fire(TableStatus.EMPTY, TableEvent.PAY))
                 .isInstanceOf(InvalidStateTransitionException.class);
-        assertThat(machine.canFire(TableStatus.EMPTY, TableEvent.RESERVE)).isTrue();
+        assertThat(machine.canFire(TableStatus.EMPTY, TableEvent.START_ORDER)).isTrue();
         assertThat(machine.canFire(TableStatus.EMPTY, TableEvent.PAY)).isFalse();
     }
 }

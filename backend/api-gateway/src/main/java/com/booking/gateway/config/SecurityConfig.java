@@ -6,12 +6,18 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Cấu hình bảo mật cho gateway (WebFlux).
@@ -26,7 +32,9 @@ public class SecurityConfig {
     private static final String[] PUBLIC_ENDPOINTS = {
             "/actuator/health/**",
             "/actuator/info",
-            "/fallback/**"
+            "/fallback/**",
+            // Trợ lý AI cho khách quét QR (không cần đăng nhập, rate limit theo IP).
+            "/api/ai/public/**"
     };
 
     @Bean
@@ -39,11 +47,34 @@ public class SecurityConfig {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        // Xem menu/tìm món cho phép khách ẩn danh (rate limit theo IP)
-                        .pathMatchers(HttpMethod.GET, "/api/menu/**", "/api/dishes/**", "/api/reviews/**").permitAll()
+                        // Quản trị bàn ăn: chỉ ADMIN/MANAGER được phép.
+                        .pathMatchers("/api/admin/**").hasAnyRole("ADMIN", "MANAGER")
+                        // Menu + bàn (tra cứu QR) + gọi món cho phép khách ẩn danh (rate limit theo IP)
+                        .pathMatchers(HttpMethod.GET, "/api/menu/**", "/api/dishes/**", "/api/categories/**",
+                                "/api/combos/**", "/api/tables/**").permitAll()
+                        .pathMatchers("/api/orders/**").permitAll()
                         .anyExchange().authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
                 .build();
+    }
+
+    /**
+     * Chuyển {@code realm_access.roles} trong JWT thành authority {@code ROLE_<role>}
+     * để dùng {@code hasRole(...)} trong cấu hình.
+     */
+    private ReactiveJwtAuthenticationConverterAdapter jwtAuthenticationConverter() {
+        JwtAuthenticationConverter delegate = new JwtAuthenticationConverter();
+        delegate.setJwtGrantedAuthoritiesConverter(jwt -> {
+            Map<String, Object> realmAccess = jwt.getClaim("realm_access");
+            if (realmAccess == null || !(realmAccess.get("roles") instanceof Collection<?> roles)) {
+                return List.<GrantedAuthority>of();
+            }
+            return roles.stream()
+                    .map(role -> (GrantedAuthority) new SimpleGrantedAuthority("ROLE_" + role))
+                    .toList();
+        });
+        return new ReactiveJwtAuthenticationConverterAdapter(delegate);
     }
 
     private CorsConfigurationSource corsConfigurationSource() {

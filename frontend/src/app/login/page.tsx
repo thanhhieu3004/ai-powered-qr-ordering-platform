@@ -9,7 +9,6 @@ import { Input, Label } from '@/components/ui/field';
 import { useAuth } from '@/providers/auth-provider';
 
 const DEMO_ACCOUNTS = [
-  { label: 'Customer', username: 'customer', password: 'customer' },
   { label: 'Waiter', username: 'waiter', password: 'waiter' },
   { label: 'Admin', username: 'admin', password: 'admin' },
 ];
@@ -18,8 +17,8 @@ function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const { login } = useAuth();
-  const [username, setUsername] = useState('customer');
-  const [password, setPassword] = useState('customer');
+  const [username, setUsername] = useState('waiter');
+  const [password, setPassword] = useState('waiter');
   const [submitting, setSubmitting] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {

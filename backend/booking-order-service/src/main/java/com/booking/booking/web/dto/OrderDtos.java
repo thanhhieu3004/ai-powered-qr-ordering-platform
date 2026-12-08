@@ -20,7 +20,6 @@ public final class OrderDtos {
     }
 
     public record CreateOrderRequest(
-            UUID bookingId,
             @NotNull(message = "tableId không được để trống") Long tableId) {
     }
 
@@ -42,7 +41,6 @@ public final class OrderDtos {
 
     public record OrderResponse(
             UUID id,
-            UUID bookingId,
             Long tableId,
             OrderStatus status,
             long totalAmount,

@@ -31,26 +31,11 @@ public class RestaurantMcpTools {
         return menuClient.ragSearch(query, allergies == null ? List.of() : allergies, 10);
     }
 
-    @McpTool(name = "check_table_availability",
-            description = "Kiểm tra bàn trống theo khoảng thời gian và số khách")
-    public List<BookingOrderClient.TableDto> checkTableAvailability(
-            @McpToolParam(description = "Thời gian bắt đầu (ISO-8601, ví dụ 2026-12-06T19:00:00Z)", required = true)
-            String startTime,
-            @McpToolParam(description = "Thời gian kết thúc (ISO-8601)", required = true) String endTime,
-            @McpToolParam(description = "Số khách", required = true) Integer partySize) {
-        return bookingClient.findAvailable(startTime, endTime, partySize);
-    }
-
-    @McpTool(name = "create_booking", description = "Đặt bàn cho khách")
-    public BookingOrderClient.BookingDto createBooking(
-            @McpToolParam(description = "Số điện thoại khách", required = true) String customerPhone,
-            @McpToolParam(description = "Tên khách", required = true) String customerName,
-            @McpToolParam(description = "ID bàn (lấy từ check_table_availability)", required = true) Long tableId,
-            @McpToolParam(description = "Thời gian bắt đầu (ISO-8601)", required = true) String startTime,
-            @McpToolParam(description = "Thời gian kết thúc (ISO-8601)", required = true) String endTime,
-            @McpToolParam(description = "Số khách", required = true) Integer partySize,
-            @McpToolParam(description = "Ghi chú", required = false) String note) {
-        return bookingClient.createBooking(customerPhone, customerName, tableId, startTime, endTime, note, partySize);
+    @McpTool(name = "find_table_by_qr",
+            description = "Tra cứu bàn theo mã QR (khách quét QR trên bàn để gọi món)")
+    public BookingOrderClient.TableDto findTableByQr(
+            @McpToolParam(description = "Mã QR của bàn (UUID)", required = true) String qrCode) {
+        return bookingClient.findTableByQr(qrCode);
     }
 
     @McpTool(name = "get_order_status", description = "Xem trạng thái đơn hàng theo ID")

@@ -13,7 +13,7 @@
 
     <artifactId>menu-review-service</artifactId>
     <name>menu-review-service</name>
-    <description>Menu, stock, promo, review, gRPC server, Lua atomic promo, pgvector RAG</description>
+    <description>Menu, stock, promo, gRPC server, Lua atomic promo, pgvector RAG</description>
 
     <properties>
         <lombok.version>1.18.48</lombok.version>

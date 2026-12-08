@@ -21,7 +21,7 @@ class PaymentSignatureTest {
     void vnpayPayUrlIsSignedAndVerifiable() {
         UUID transactionId = UUID.randomUUID();
         PaymentStrategy.PaymentInitResult init = vnpay.createPayment(
-                new PaymentDtos.PayRequest(PaymentMethod.VNPAY, 100_000, null, null, "test"), transactionId);
+                new PaymentDtos.PayRequest(PaymentMethod.VNPAY, 100_000, null, "test"), transactionId);
 
         Map<String, String> params = parseQuery(init.payUrl());
         assertThat(params).containsKey("vnp_SecureHash");
@@ -36,7 +36,7 @@ class PaymentSignatureTest {
     void vnpayDetectsTamperedSignature() {
         UUID transactionId = UUID.randomUUID();
         Map<String, String> params = parseQuery(vnpay.createPayment(
-                new PaymentDtos.PayRequest(PaymentMethod.VNPAY, 50_000, null, null, "test"), transactionId).payUrl());
+                new PaymentDtos.PayRequest(PaymentMethod.VNPAY, 50_000, null, "test"), transactionId).payUrl());
         params.put("vnp_Amount", "999999999");
 
         assertThat(vnpay.parseCallback(params).valid()).isFalse();

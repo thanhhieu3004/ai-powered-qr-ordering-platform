@@ -1,6 +1,5 @@
 package com.booking.booking.service;
 
-import com.booking.booking.domain.BookingStatus;
 import com.booking.booking.domain.RestaurantTable;
 import com.booking.booking.domain.TableEvent;
 import com.booking.booking.domain.TableStatus;
@@ -16,43 +15,110 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Nghiệp vụ bàn: tìm bàn trống và chuyển trạng thái theo state machine.
+ * Nghiệp vụ bàn: CRUD (xoá mềm), quản lý QR code và chuyển trạng thái theo state machine.
  */
 @Service
 @RequiredArgsConstructor
 public class TableService {
 
-    private static final List<TableStatus> BOOKABLE_STATUSES = List.of(TableStatus.EMPTY, TableStatus.RESERVED);
-    private static final List<BookingStatus> ACTIVE_BOOKING_STATUSES =
-            List.of(BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN);
+    /** Đơn nhà hàng duy nhất (single-tenant) - bàn mới luôn thuộc nhà hàng này. */
+    private static final long DEFAULT_RESTAURANT_ID = 1L;
 
     private final TableRepository tableRepository;
     private final TableStateMachine tableStateMachine;
     private final OutboxWriter outboxWriter;
     private final TableMapper tableMapper;
+    private final TableQrService tableQrService;
 
-    public List<TableDtos.AvailableTable> findAvailable(Instant startTime, Instant endTime, int partySize) {
-        if (!endTime.isAfter(startTime)) {
-            throw BusinessException.badRequest("endTime phải sau startTime");
-        }
-        return tableRepository.findAvailable(partySize, startTime, endTime, BOOKABLE_STATUSES, ACTIVE_BOOKING_STATUSES)
-                .stream()
-                .map(tableMapper::toAvailable)
+    // ---------- Public reads ----------
+
+    /** Danh sách bàn còn hoạt động (dùng cho khách / KDS). */
+    public List<TableDtos.TableResponse> findAll() {
+        return tableRepository.findAllByDeletedAtIsNullOrderByNumberAsc().stream()
+                .map(this::toResponse)
                 .toList();
     }
 
-    public List<TableDtos.TableResponse> findAll() {
-        return tableRepository.findAll().stream().map(tableMapper::toResponse).toList();
+    public TableDtos.TableResponse findByQrCode(UUID qrCode) {
+        RestaurantTable table = tableRepository.findByQrCodeAndDeletedAtIsNull(qrCode)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy bàn với mã QR " + qrCode));
+        ensureQr(table);
+        return toResponse(table);
     }
 
     public RestaurantTable requireTable(Long tableId) {
-        return tableRepository.findById(tableId)
+        return tableRepository.findByIdAndDeletedAtIsNull(tableId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy bàn " + tableId));
     }
+
+    // ---------- Admin CRUD ----------
+
+    /** Danh sách bàn cho admin; {@code includeDeleted=true} trả cả bàn đã xoá mềm. */
+    public List<TableDtos.AdminTableResponse> findAllForAdmin(boolean includeDeleted) {
+        List<RestaurantTable> tables = includeDeleted
+                ? tableRepository.findAllByOrderByNumberAsc()
+                : tableRepository.findAllByDeletedAtIsNullOrderByNumberAsc();
+        return tables.stream()
+                .map(this::toAdminResponse)
+                .toList();
+    }
+
+    @Transactional
+    public TableDtos.AdminTableResponse create(TableDtos.CreateTableRequest request) {
+        validateUniqueNumber(request.number(), null);
+        RestaurantTable table = tableMapper.toEntity(DEFAULT_RESTAURANT_ID, request);
+        tableQrService.ensureQr(table);
+        RestaurantTable saved = tableRepository.save(table);
+        return toAdminResponse(saved);
+    }
+
+    @Transactional
+    public TableDtos.AdminTableResponse update(Long id, TableDtos.UpdateTableRequest request) {
+        RestaurantTable table = requireTable(id);
+        validateUniqueNumber(request.number(), id);
+        tableMapper.updateEntity(request, table);
+        RestaurantTable saved = tableRepository.save(table);
+        return toAdminResponse(saved);
+    }
+
+    /** Xoá mềm: đánh dấu deletedAt, giữ nguyên dữ liệu và lịch sử đơn. */
+    @Transactional
+    public void softDelete(Long id) {
+        RestaurantTable table = requireTable(id);
+        table.markDeleted();
+        tableRepository.save(table);
+    }
+
+    // ---------- QR management ----------
+
+    /** Sinh mã QR hoàn toàn mới (đổi UUID -> link cũ hết hiệu lực) và render lại ảnh. */
+    @Transactional
+    public TableDtos.AdminTableResponse regenerateQr(Long id) {
+        RestaurantTable table = requireTable(id);
+        table.setQrCode(UUID.randomUUID());
+        table.setQrCodeImageUrl(null);
+        table.touch();
+        tableQrService.ensureQr(table);
+        RestaurantTable saved = tableRepository.save(table);
+        return toAdminResponse(saved);
+    }
+
+    /** Chỉ render lại ảnh QR từ mã hiện tại (giữ nguyên link đã in). */
+    @Transactional
+    public TableDtos.AdminTableResponse regenerateQrImage(Long id) {
+        RestaurantTable table = requireTable(id);
+        table.setQrCodeImageUrl(null);
+        table.touch();
+        tableQrService.ensureQr(table);
+        RestaurantTable saved = tableRepository.save(table);
+        return toAdminResponse(saved);
+    }
+
+    // ---------- State machine ----------
 
     /**
      * Chuyển trạng thái bàn theo state machine, lưu và phát event outbox.
@@ -71,5 +137,34 @@ public class TableService {
 
     public boolean canTransition(TableStatus status, TableEvent event) {
         return tableStateMachine.canFire(status, event);
+    }
+
+    // ---------- Helpers ----------
+
+    private void validateUniqueNumber(String number, Long excludeId) {
+        String normalized = number.trim();
+        boolean exists = excludeId == null
+                ? tableRepository.existsByNumberAndDeletedAtIsNull(normalized)
+                : tableRepository.existsByNumberAndDeletedAtIsNullAndIdNot(normalized, excludeId);
+        if (exists) {
+            throw BusinessException.conflict("Số bàn '" + normalized + "' đã tồn tại");
+        }
+    }
+
+    private TableDtos.TableResponse toResponse(RestaurantTable table) {
+        ensureQr(table);
+        return tableMapper.toResponse(table, tableQrService.orderUrl(table.getQrCode()));
+    }
+
+    private TableDtos.AdminTableResponse toAdminResponse(RestaurantTable table) {
+        ensureQr(table);
+        return tableMapper.toAdminResponse(table, tableQrService.orderUrl(table.getQrCode()));
+    }
+
+    /** Backfill qrCode/ảnh QR nếu thiếu (dữ liệu cũ). */
+    private void ensureQr(RestaurantTable table) {
+        if (tableQrService.ensureQr(table)) {
+            tableRepository.save(table);
+        }
     }
 }

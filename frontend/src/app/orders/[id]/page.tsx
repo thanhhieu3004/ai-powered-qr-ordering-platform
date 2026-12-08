@@ -75,7 +75,6 @@ function OrderDetail() {
           method,
           amount: data.totalAmount,
           orderId: data.id,
-          bookingId: data.bookingId,
           orderInfo: `Thanh toán đơn ${data.id.slice(0, 8)}`,
         },
         idempotencyKey: idempotencyKey(),
@@ -260,7 +259,7 @@ function OrderDetail() {
 
 export default function OrderDetailPage() {
   return (
-    <RequireAuth>
+    <RequireAuth roles={['ADMIN', 'WAITER']}>
       <OrderDetail />
     </RequireAuth>
   );

@@ -66,4 +66,12 @@ public class OrderController {
     public ApiResponse<OrderDtos.OrderResponse> get(@PathVariable UUID id) {
         return ApiResponse.ok(orderService.get(id));
     }
+
+    /**
+     * Đơn của một bàn - khách quét QR xem lại các đơn đã gọi cho bàn.
+     */
+    @GetMapping("/by-table/{tableId}")
+    public ApiResponse<java.util.List<OrderDtos.OrderResponse>> byTable(@PathVariable Long tableId) {
+        return ApiResponse.ok(orderService.findByTable(tableId));
+    }
 }

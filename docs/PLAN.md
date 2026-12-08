@@ -835,31 +835,20 @@ git tag v1.0.0
 ## 🚀 Quick Start (Sau khi clone)
 
 ```bash
-# 1. Start infra
-docker compose up -d postgres redis kafka keycloak eureka
+# 1. Tạo file env
+cp .env.example .env
 
-# 2. Import Keycloak realm
-# Keycloak Admin Console → Import realm/restaurant-realm.json
-# Tạo client `mcp-client`: Confidential, Service Accounts ON, Client Auth ON
+# 2. Build + chạy toàn bộ stack (build chạy trong container)
+docker compose up -d --build
 
-# 3. Build shared modules first
-cd shared/shared-proto && ./mvnw clean install -DskipTests
-cd ../shared-common && ./mvnw clean install -DskipTests
+# Sau khi sửa code: chạy lại đúng lệnh trên
+docker compose up -d --build
 
-# 4. Build all services
-cd ../../ && ./mvnw clean install -DskipTests
-
-# 5. Run services (mỗi service 1 terminal, hoặc IDE)
-cd api-gateway && ./mvnw spring-boot:run
-cd booking-order-service && ./mvnw spring-boot:run
-cd menu-review-service && ./mvnw spring-boot:run
-cd payment-kitchen-service && ./mvnw spring-boot:run
-cd mcp-server-service && ./mvnw spring-boot:run
-cd ai-assistant-service && ./mvnw spring-boot:run
-
-# 6. Test
+# Test
+# Web: http://localhost:3000
 # Gateway: http://localhost:8087
 # Eureka: http://localhost:8761
+# Keycloak: http://localhost:8180 (admin / admin)
 # MCP Server: http://localhost:8084/mcp
 # AI Chat: curl "http://localhost:8085/api/ai/chat/stream?sessionId=test&message=Xin chào"
 ```

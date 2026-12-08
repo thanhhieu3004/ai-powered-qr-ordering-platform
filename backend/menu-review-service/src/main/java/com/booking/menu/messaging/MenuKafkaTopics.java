@@ -6,7 +6,6 @@ package com.booking.menu.messaging;
 public final class MenuKafkaTopics {
 
     /** Consume từ booking-order */
-    public static final String BOOKING_CREATED = "booking.created";
     public static final String ORDER_CONFIRMED = "order.confirmed";
 
     /** Produce */

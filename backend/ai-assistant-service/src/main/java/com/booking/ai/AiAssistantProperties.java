@@ -3,6 +3,7 @@ package com.booking.ai;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Cấu hình cho AI assistant (model, bộ nhớ hội thoại, MCP client).
@@ -23,6 +24,22 @@ public class AiAssistantProperties {
             Trả lời ngắn gọn, thân thiện, bằng ngôn ngữ của khách.
             """;
 
+    /**
+     * System prompt cho khách hàng (chỉ xem thực đơn/đơn của bàn, không đặt/huỷ đơn).
+     */
+    private String publicSystemPrompt = """
+            Bạn là trợ lý gọi món thân thiện của nhà hàng, đang hỗ trợ khách ngồi tại bàn.
+            Chỉ trả lời các câu hỏi về thực đơn, món ăn, dị ứng và tình trạng gọi món của chính bàn khách.
+            Dùng công cụ find_dish_rag để tìm món và find_table_by_qr/get_order_status khi cần tra cứu.
+            Không đặt bàn, không huỷ đơn và không truy cập dữ liệu ngoài bàn của khách.
+            Trả lời ngắn gọn, thân thiện, bằng ngôn ngữ của khách.
+            """;
+
+    /**
+     * Danh sách MCP tool được phép dùng cho khách quét QR (allow-list).
+     */
+    private List<String> publicTools = List.of("find_dish_rag", "find_table_by_qr", "get_order_status");
+
     private Memory memory = new Memory();
     private Mcp mcp = new Mcp();
 
@@ -40,6 +57,22 @@ public class AiAssistantProperties {
 
     public void setSystemPrompt(String systemPrompt) {
         this.systemPrompt = systemPrompt;
+    }
+
+    public String getPublicSystemPrompt() {
+        return publicSystemPrompt;
+    }
+
+    public void setPublicSystemPrompt(String publicSystemPrompt) {
+        this.publicSystemPrompt = publicSystemPrompt;
+    }
+
+    public List<String> getPublicTools() {
+        return publicTools;
+    }
+
+    public void setPublicTools(List<String> publicTools) {
+        this.publicTools = publicTools;
     }
 
     public Memory getMemory() {
@@ -63,6 +96,8 @@ public class AiAssistantProperties {
         private int maxMessages = 50;
         private Duration ttl = Duration.ofHours(24);
         private String keyPrefix = "chat:memory:";
+        /** Xoá hội thoại của bàn khi bàn về EMPTY (đã dọn). */
+        private boolean resetOnTableCleared = true;
 
         public int getMaxMessages() {
             return maxMessages;
@@ -86,6 +121,14 @@ public class AiAssistantProperties {
 
         public void setKeyPrefix(String keyPrefix) {
             this.keyPrefix = keyPrefix;
+        }
+
+        public boolean isResetOnTableCleared() {
+            return resetOnTableCleared;
+        }
+
+        public void setResetOnTableCleared(boolean resetOnTableCleared) {
+            this.resetOnTableCleared = resetOnTableCleared;
         }
     }
 

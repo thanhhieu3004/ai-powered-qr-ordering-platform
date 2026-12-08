@@ -28,4 +28,4 @@ export interface AuthUser {
   displayName?: string;
 }
 
-export type Role = 'ADMIN' | 'WAITER' | 'CUSTOMER';
+export type Role = 'ADMIN' | 'WAITER';

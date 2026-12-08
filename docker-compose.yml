@@ -86,7 +86,9 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     container_name: keycloak
-    command: ["start-dev", "--import-realm", "--http-port=8080", "--health-enabled=true"]
+    # --import-realm: nạp realm từ ./infra/keycloak (không có cờ này thì realm không được tạo -> login trả 404).
+    # --features-disabled=organization: tránh lỗi "Session not bound to a realm" khi import trên Keycloak 26.
+    command: ["start-dev", "--http-port=8080", "--health-enabled=true", "--import-realm", "--features-disabled=organization"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
@@ -136,6 +138,7 @@ services:
       - "8087:8087"
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      SERVER_MAX_HTTP_REQUEST_HEADER_SIZE: ${MAX_HEADER_SIZE:-65536}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms128m -Xmx384m}
     depends_on:
@@ -194,6 +197,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
       # Bật embedding/chat khi có OPENAI_API_KEY: SPRING_AI_EMBEDDING=openai, SPRING_AI_CHAT=openai
       SPRING_AI_EMBEDDING: ${SPRING_AI_EMBEDDING:-none}
       SPRING_AI_CHAT: ${SPRING_AI_CHAT:-none}
@@ -281,14 +285,20 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      OPENAI_TEMPERATURE: ${OPENAI_TEMPERATURE:-0.7}
       SPRING_AI_CHAT: ${SPRING_AI_CHAT:-openai}
       AI_MODE: ${AI_MODE:-auto}
       MCP_CLIENT_SECRET: ${MCP_CLIENT_SECRET:-mcp-client-secret}
       MCP_AUTH_ENABLED: ${MCP_AUTH_ENABLED:-true}
+      SERVER_MAX_HTTP_REQUEST_HEADER_SIZE: ${MAX_HEADER_SIZE:-65536}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms128m -Xmx384m}
     depends_on:
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -304,6 +314,36 @@ services:
       timeout: 5s
       retries: 20
       start_period: 40s
+
+  # ----------------------------------------------------------
+  # FRONTEND (Next.js 15)
+  # ----------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # NEXT_PUBLIC_* được nhúng vào bundle lúc build; giữ localhost để trình duyệt gọi đúng.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8087}
+        NEXT_PUBLIC_KEYCLOAK_URL: ${NEXT_PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
+        NEXT_PUBLIC_KEYCLOAK_REALM: ${NEXT_PUBLIC_KEYCLOAK_REALM:-restaurant-realm}
+        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${NEXT_PUBLIC_KEYCLOAK_CLIENT_ID:-api-gateway}
+    container_name: frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
 
   # ----------------------------------------------------------
   # OBSERVABILITY (bật bằng: docker compose --profile observability up -d)

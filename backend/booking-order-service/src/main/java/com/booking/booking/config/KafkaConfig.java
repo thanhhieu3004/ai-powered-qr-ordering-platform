@@ -16,21 +16,6 @@ public class KafkaConfig {
     private static final int REPLICAS = 1;
 
     @Bean
-    public NewTopic bookingCreatedTopic() {
-        return topic(KafkaTopics.BOOKING_CREATED);
-    }
-
-    @Bean
-    public NewTopic bookingCheckedInTopic() {
-        return topic(KafkaTopics.BOOKING_CHECKED_IN);
-    }
-
-    @Bean
-    public NewTopic bookingCancelledTopic() {
-        return topic(KafkaTopics.BOOKING_CANCELLED);
-    }
-
-    @Bean
     public NewTopic orderCreatedTopic() {
         return topic(KafkaTopics.ORDER_CREATED);
     }

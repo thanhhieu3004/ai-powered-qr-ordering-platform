@@ -1,6 +1,5 @@
 package com.booking.booking.event;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -10,22 +9,6 @@ import java.util.UUID;
 public final class Events {
 
     private Events() {
-    }
-
-    public record BookingCreated(
-            UUID bookingId,
-            Long tableId,
-            String customerName,
-            String customerPhone,
-            int partySize,
-            Instant startTime,
-            Instant endTime) {
-    }
-
-    public record BookingStatusChanged(
-            UUID bookingId,
-            Long tableId,
-            String status) {
     }
 
     public record OrderLine(
@@ -38,7 +21,6 @@ public final class Events {
 
     public record OrderCreated(
             UUID orderId,
-            UUID bookingId,
             Long tableId,
             long totalAmount,
             List<OrderLine> items) {
@@ -46,7 +28,6 @@ public final class Events {
 
     public record OrderStatusChanged(
             UUID orderId,
-            UUID bookingId,
             Long tableId,
             String status,
             long totalAmount) {

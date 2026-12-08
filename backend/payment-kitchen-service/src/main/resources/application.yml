@@ -1,5 +1,7 @@
 server:
   port: 8083
+  # Nhận được JWT/header lớn do gateway chuyển tiếp (mặc định Tomcat 8KB).
+  max-http-request-header-size: ${MAX_HEADER_SIZE:65536}
 
 spring:
   application:

@@ -5,11 +5,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Booking-Order Service: lõi nghiệp vụ đặt bàn + gọi món.
+ * Booking-Order Service: lõi nghiệp vụ bàn (QR) + gọi món.
  *
  * <ul>
  *   <li>State machine cho trạng thái bàn và đơn</li>
- *   <li>Redisson distributed lock khi đặt bàn / tạo đơn</li>
+ *   <li>Redisson distributed lock khi tạo đơn / thêm món</li>
  *   <li>Transactional Outbox -&gt; Kafka (đảm bảo không mất event)</li>
  *   <li>gRPC client gọi menu-review-service để check giá + tồn kho</li>
  *   <li>SSE stream trạng thái bàn/đơn realtime</li>

@@ -78,7 +78,7 @@ public class PaymentService {
                 return response;
             }
 
-            PaymentTransaction transaction = new PaymentTransaction(request.bookingId(), request.orderId(),
+            PaymentTransaction transaction = new PaymentTransaction(request.orderId(),
                     request.amount(), request.method(), idempotencyKey);
             PaymentStrategy.PaymentInitResult init = strategy.createPayment(request, transaction.getId());
             transaction.setPayUrl(init.payUrl());
@@ -146,7 +146,6 @@ public class PaymentService {
                 ? PaymentKafkaTopics.PAYMENT_SUCCESS : PaymentKafkaTopics.PAYMENT_FAILED;
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("transactionId", transaction.getId());
-        payload.put("bookingId", transaction.getBookingId());
         payload.put("orderId", transaction.getOrderId());
         payload.put("amount", transaction.getAmount());
         payload.put("method", transaction.getMethod());

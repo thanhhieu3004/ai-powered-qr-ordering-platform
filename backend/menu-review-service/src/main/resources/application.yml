@@ -1,5 +1,7 @@
 server:
   port: 8082
+  # Nhận được JWT/header lớn do gateway chuyển tiếp (mặc định Tomcat 8KB).
+  max-http-request-header-size: ${MAX_HEADER_SIZE:65536}
 
 spring:
   application:
@@ -38,6 +40,7 @@ spring:
   ai:
     openai:
       api-key: ${OPENAI_API_KEY:demo-not-set}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
       embedding:
         options:
           model: text-embedding-3-small
@@ -65,8 +68,6 @@ eureka:
 menu:
   grpc:
     port: ${MENU_GRPC_PORT:9082}
-  review:
-    sentiment-cron: ${MENU_REVIEW_CRON:0 0 2 * * *}
 
 app:
   seed-menu:

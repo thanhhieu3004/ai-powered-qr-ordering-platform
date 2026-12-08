@@ -1,6 +1,5 @@
 package com.booking.booking.stream;
 
-import com.booking.booking.domain.BookingStatus;
 import com.booking.booking.domain.OrderStatus;
 import com.booking.booking.domain.TableStatus;
 
@@ -8,28 +7,22 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Payload đẩy qua SSE khi trạng thái bàn/đơn thay đổi.
+ * Payload đẩy qua SSE khi trạng thái bàn/đơn thay đổi. Khoá stream là {@code tableId}.
  */
 public record StatusUpdate(
         String type,
-        UUID bookingId,
         Long tableId,
         TableStatus tableStatus,
         UUID orderId,
         OrderStatus orderStatus,
-        BookingStatus bookingStatus,
         String message,
         Instant timestamp) {
 
-    public static StatusUpdate table(UUID bookingId, Long tableId, TableStatus tableStatus, String message) {
-        return new StatusUpdate("TABLE", bookingId, tableId, tableStatus, null, null, null, message, Instant.now());
+    public static StatusUpdate table(Long tableId, TableStatus tableStatus, String message) {
+        return new StatusUpdate("TABLE", tableId, tableStatus, null, null, message, Instant.now());
     }
 
-    public static StatusUpdate order(UUID bookingId, Long tableId, UUID orderId, OrderStatus orderStatus, String message) {
-        return new StatusUpdate("ORDER", bookingId, tableId, null, orderId, orderStatus, null, message, Instant.now());
-    }
-
-    public static StatusUpdate booking(UUID bookingId, Long tableId, BookingStatus bookingStatus, String message) {
-        return new StatusUpdate("BOOKING", bookingId, tableId, null, null, null, bookingStatus, message, Instant.now());
+    public static StatusUpdate order(Long tableId, UUID orderId, OrderStatus orderStatus, String message) {
+        return new StatusUpdate("ORDER", tableId, null, orderId, orderStatus, message, Instant.now());
     }
 }

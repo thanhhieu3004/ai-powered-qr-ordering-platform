@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Xuất bundle tối ưu cho Docker (chỉ copy file cần thiết sang stage runtime).
+  output: 'standalone',
   reactStrictMode: true,
   eslint: {
     // Không chặn build vì lint (đã có script `npm run lint` riêng).

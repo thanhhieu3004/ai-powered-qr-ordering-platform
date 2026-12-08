@@ -1,12 +1,4 @@
 // ===== Enums (serialize dạng UPPERCASE) =====
-export type BookingStatus =
-  | 'PENDING'
-  | 'CONFIRMED'
-  | 'CHECKED_IN'
-  | 'CANCELLED'
-  | 'COMPLETED'
-  | 'NO_SHOW';
-
 export type OrderStatus =
   | 'DRAFT'
   | 'CONFIRMED'
@@ -18,61 +10,40 @@ export type OrderStatus =
 
 export type OrderItemStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SERVED';
 
-export type TableStatus =
-  | 'EMPTY'
-  | 'RESERVED'
-  | 'OCCUPIED'
-  | 'ORDERING'
-  | 'PAID'
-  | 'CANCELLED';
+export type TableStatus = 'EMPTY' | 'ORDERING' | 'PAID' | 'CANCELLED';
 
 export type PaymentMethod = 'VNPAY' | 'MOMO';
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 export type KitchenOrderStatus = 'NEW' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED';
-export type Sentiment = 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
 
 // ===== booking-order-service =====
-export interface AvailableTable {
-  id: number;
-  number: string;
-  capacity: number;
-  status: TableStatus;
-}
-
 export interface TableResponse {
   id: number;
-  restaurantId: number;
-  floorId: number | null;
   number: string;
   capacity: number;
   status: TableStatus;
+  qrCode: string;
+  qrCodeUrl: string;
+  qrCodeImageUrl: string | null;
 }
 
-export interface CreateBookingRequest {
-  tableId: number;
-  customerPhone: string;
-  customerName: string;
-  partySize: number;
-  startTime: string; // ISO-8601 Instant
-  endTime: string; // ISO-8601 Instant
-  note?: string | null;
+export interface CreateTableRequest {
+  number: string;
+  capacity: number;
 }
 
-export interface Booking {
-  id: string;
-  tableId: number;
-  customerPhone: string;
-  customerName: string;
-  partySize: number;
-  startTime: string;
-  endTime: string;
-  status: BookingStatus;
-  note: string | null;
+export interface UpdateTableRequest {
+  number: string;
+  capacity: number;
+}
+
+export interface AdminTableResponse extends TableResponse {
   createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
 }
 
 export interface CreateOrderRequest {
-  bookingId?: string | null;
   tableId: number;
 }
 
@@ -93,7 +64,6 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
-  bookingId: string | null;
   tableId: number;
   status: OrderStatus;
   totalAmount: number;
@@ -103,13 +73,11 @@ export interface Order {
 }
 
 export interface StatusUpdate {
-  type: 'TABLE' | 'ORDER' | 'BOOKING';
-  bookingId: string;
+  type: 'TABLE' | 'ORDER';
   tableId: number | null;
   tableStatus: TableStatus | null;
   orderId: string | null;
   orderStatus: OrderStatus | null;
-  bookingStatus: BookingStatus | null;
   message: string;
   timestamp: string;
 }
@@ -178,27 +146,10 @@ export interface ComboRequest {
   items?: ComboItem[] | null;
 }
 
-export interface Review {
-  id: number;
-  dishId: string;
-  customerPhone: string;
-  rating: number;
-  comment: string | null;
-  sentiment: Sentiment | null;
-  createdAt: string;
-}
-
-export interface ReviewRequest {
-  customerPhone: string;
-  rating: number;
-  comment?: string | null;
-}
-
 // ===== payment-kitchen-service =====
 export interface PayRequest {
   method: PaymentMethod;
   amount: number;
-  bookingId?: string | null;
   orderId?: string | null;
   orderInfo?: string | null;
 }
@@ -252,6 +203,13 @@ export interface KdsStreamEvent {
 // ===== ai-assistant-service =====
 export interface ChatRequest {
   sessionId?: string | null;
+  message: string;
+}
+
+/** Chat AI công khai cho khách quét QR tại bàn (session dùng chung theo bàn). */
+export interface CustomerChatRequest {
+  tableId: number;
+  tableNumber?: string | null;
   message: string;
 }
 

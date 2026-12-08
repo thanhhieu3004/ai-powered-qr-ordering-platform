@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Đơn gọi món. Tên entity là {@code CustomerOrder} để tránh trùng từ khoá JPQL {@code ORDER}.
+ * Đơn gọi món (tạo trực tiếp từ bàn qua QR). Tên entity {@code CustomerOrder} để tránh trùng từ khoá JPQL {@code ORDER}.
  */
 @Entity(name = "CustomerOrder")
 @Table(name = "orders")
@@ -31,9 +31,6 @@ public class CustomerOrder {
     @Id
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
-
-    @Column(name = "booking_id")
-    private UUID bookingId;
 
     @Column(name = "table_id", nullable = false)
     private Long tableId;
@@ -58,9 +55,8 @@ public class CustomerOrder {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
 
-    public CustomerOrder(UUID id, UUID bookingId, Long tableId) {
+    public CustomerOrder(UUID id, Long tableId) {
         this.id = id;
-        this.bookingId = bookingId;
         this.tableId = tableId;
         this.status = OrderStatus.DRAFT;
         this.totalAmount = 0L;

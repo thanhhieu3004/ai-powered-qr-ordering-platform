@@ -15,7 +15,6 @@ public final class PaymentDtos {
     public record PayRequest(
             @NotNull(message = "method không được để trống") PaymentMethod method,
             @Min(value = 1, message = "amount phải lớn hơn 0") long amount,
-            UUID bookingId,
             UUID orderId,
             String orderInfo) {
     }

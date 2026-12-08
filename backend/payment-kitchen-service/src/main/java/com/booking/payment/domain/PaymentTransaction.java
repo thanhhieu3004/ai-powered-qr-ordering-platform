@@ -27,9 +27,6 @@ public class PaymentTransaction {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    @Column(name = "booking_id")
-    private UUID bookingId;
-
     @Column(name = "order_id")
     private UUID orderId;
 
@@ -59,9 +56,8 @@ public class PaymentTransaction {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    public PaymentTransaction(UUID bookingId, UUID orderId, long amount, PaymentMethod method, String idempotencyKey) {
+    public PaymentTransaction(UUID orderId, long amount, PaymentMethod method, String idempotencyKey) {
         this.id = UUID.randomUUID();
-        this.bookingId = bookingId;
         this.orderId = orderId;
         this.amount = amount;
         this.method = method;

@@ -97,35 +97,19 @@ $script:passed++
 Write-Host "  [PASS] Nhận access token" -ForegroundColor Green
 $headers = @{ Authorization = "Bearer $token" }
 
-Write-Step "Gateway: tìm bàn trống"
-$tables = (Invoke-RestMethod -Uri "$Gateway/api/tables/available?startTime=$startTime&endTime=$endTime&partySize=4" -Headers $headers).data
+Write-Step "Gateway: lấy bàn + mã QR"
+$tables = (Invoke-RestMethod -Uri "$Gateway/api/tables" -Headers $headers).data
 $table = $tables | Select-Object -First 1
-if (-not $table) { throw "Không có bàn trống phù hợp (cần seed bàn)" }
+if (-not $table) { throw "Chưa có bàn (cần seed bàn)" }
+if (-not $table.qrCode) { throw "Bàn chưa có mã QR" }
 $script:passed++
-Write-Host "  [PASS] Bàn trống: $($table.number) (id=$($table.id))" -ForegroundColor Green
+Write-Host "  [PASS] Bàn $($table.number) (id=$($table.id), qr=$($table.qrCode))" -ForegroundColor Green
 
-Write-Step "Gateway: đặt bàn (Idempotency-Key)"
-$bookingBody = @{
-    tableId       = $table.id
-    customerPhone = "0901234567"
-    customerName  = "Smoke Test"
-    partySize     = 4
-    startTime     = $startTime
-    endTime       = $endTime
-    note          = "e2e smoke test"
-} | ConvertTo-Json
-$bookingResponse = Invoke-RestMethod -Method Post -Uri "$Gateway/api/bookings" `
-    -Headers ($headers + @{ "Idempotency-Key" = [guid]::NewGuid().ToString() }) `
-    -ContentType "application/json" -Body $bookingBody
-$booking = $bookingResponse.data
-if (-not $booking.id) { throw "Tạo booking thất bại: $($bookingResponse | ConvertTo-Json -Depth 5)" }
+Write-Step "Gateway: tra cứu bàn theo QR (public)"
+$byQr = (Invoke-RestMethod -Uri "$Gateway/api/tables/by-qr/$($table.qrCode)").data
+if ($byQr.id -ne $table.id) { throw "Tra cứu bàn theo QR sai" }
 $script:passed++
-Write-Host "  [PASS] Booking $($booking.id) status=$($booking.status)" -ForegroundColor Green
-
-Write-Step "Gateway: check-in bàn"
-$checkedIn = (Invoke-RestMethod -Method Post -Uri "$Gateway/api/bookings/$($booking.id)/checkin" -Headers $headers).data
-$script:passed++
-Write-Host "  [PASS] Check-in status=$($checkedIn.status)" -ForegroundColor Green
+Write-Host "  [PASS] Bàn theo QR: $($byQr.number)" -ForegroundColor Green
 
 Write-Step "Gateway: lấy món từ menu"
 $dishes = (Invoke-RestMethod -Uri "$Gateway/api/dishes" -Headers $headers).data
@@ -135,7 +119,7 @@ $script:passed++
 Write-Host "  [PASS] Món: $($dish.name) (id=$($dish.id))" -ForegroundColor Green
 
 Write-Step "Gateway: tạo đơn + thêm món + confirm (gRPC check stock + outbox)"
-$orderBody = @{ bookingId = $booking.id; tableId = $table.id } | ConvertTo-Json
+$orderBody = @{ tableId = $table.id } | ConvertTo-Json
 $order = (Invoke-RestMethod -Method Post -Uri "$Gateway/api/orders" -Headers $headers `
         -ContentType "application/json" -Body $orderBody).data
 $itemBody = @{ dishId = $dish.id; quantity = 1; note = "e2e" } | ConvertTo-Json
@@ -161,7 +145,6 @@ Write-Step "Payment: tạo giao dịch VNPay (idempotency)"
 $payBody = @{
     method    = "VNPAY"
     amount    = [long]$order.totalAmount
-    bookingId = $booking.id
     orderId   = $order.id
     orderInfo = "Thanh toan don $($order.id)"
 } | ConvertTo-Json

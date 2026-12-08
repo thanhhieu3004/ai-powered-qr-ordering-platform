@@ -68,8 +68,8 @@
               "urlencoded": [
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "api-gateway" },
-                { "key": "username", "value": "customer" },
-                { "key": "password", "value": "customer" }
+                { "key": "username", "value": "admin" },
+                { "key": "password", "value": "admin" }
               ]
             },
             "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -125,10 +125,10 @@
       "name": "1. Booking-Order",
       "item": [
         {
-          "name": "Bàn trống (qua gateway)",
+          "name": "Bàn + QR code (qua gateway)",
           "request": {
             "method": "GET",
-            "url": "{{gateway}}/api/tables/available?startTime={{startTime}}&endTime={{endTime}}&partySize=4"
+            "url": "{{gateway}}/api/tables"
           },
           "event": [
             {
@@ -138,66 +138,28 @@
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "if (body.data && body.data.length) { pm.collectionVariables.set('tableId', body.data[0].id); }"
+                  "if (body.data && body.data.length) { pm.collectionVariables.set('tableId', body.data[0].id); pm.collectionVariables.set('qrCode', body.data[0].qrCode); }"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Tra cứu bàn theo QR (public)",
+          "request": { "method": "GET", "url": "{{gateway}}/api/tables/by-qr/{{qrCode}}" }
         },
         {
           "name": "Danh sách bàn",
           "request": { "method": "GET", "url": "{{gateway}}/api/tables" }
         },
         {
-          "name": "Đặt bàn (Idempotency-Key)",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"tableId\": {{tableId}},\n  \"customerPhone\": \"0901234567\",\n  \"customerName\": \"Nguyen Van A\",\n  \"partySize\": 4,\n  \"startTime\": \"{{startTime}}\",\n  \"endTime\": \"{{endTime}}\",\n  \"note\": \"Cửa sổ cạnh ban công\"\n}"
-            },
-            "url": "{{gateway}}/api/bookings"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "if (body.data) { pm.collectionVariables.set('bookingId', body.data.id); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Check-in",
-          "request": {
-            "method": "POST",
-            "url": "{{gateway}}/api/bookings/{{bookingId}}/checkin"
-          }
-        },
-        {
-          "name": "Chi tiết booking",
-          "request": {
-            "method": "GET",
-            "url": "{{gateway}}/api/bookings/{{bookingId}}"
-          }
-        },
-        {
-          "name": "SSE trạng thái booking",
+          "name": "SSE trạng thái bàn/đơn",
           "request": {
             "method": "GET",
             "header": [
               { "key": "Accept", "value": "text/event-stream" }
             ],
-            "url": "{{gateway}}/api/bookings/{{bookingId}}/status"
+            "url": "{{gateway}}/api/tables/{{tableId}}/status"
           }
         },
         {
@@ -207,7 +169,7 @@
             "header": [ { "key": "Content-Type", "value": "application/json" } ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": \"{{bookingId}}\",\n  \"tableId\": {{tableId}}\n}"
+              "raw": "{\n  \"tableId\": {{tableId}}\n}"
             },
             "url": "{{gateway}}/api/orders"
           },
@@ -260,7 +222,7 @@
       ]
     },
     {
-      "name": "2. Menu & Review",
+      "name": "2. Menu",
       "item": [
         {
           "name": "Danh sách món",
@@ -294,25 +256,6 @@
           "request": { "method": "GET", "url": "{{gateway}}/api/combos" }
         },
         {
-          "name": "Review món",
-          "request": {
-            "method": "GET",
-            "url": "{{gateway}}/api/dishes/{{dishId}}/reviews"
-          }
-        },
-        {
-          "name": "Tạo review",
-          "request": {
-            "method": "POST",
-            "header": [ { "key": "Content-Type", "value": "application/json" } ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"customerPhone\": \"0901234567\",\n  \"rating\": 5,\n  \"comment\": \"Món rất ngon, phục vụ nhanh\"\n}"
-            },
-            "url": "{{gateway}}/api/dishes/{{dishId}}/reviews"
-          }
-        },
-        {
           "name": "Sync embedding (manual)",
           "request": {
             "method": "POST",
@@ -334,7 +277,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"method\": \"VNPAY\",\n  \"amount\": 189000,\n  \"bookingId\": \"{{bookingId}}\",\n  \"orderId\": \"{{orderId}}\",\n  \"orderInfo\": \"Thanh toan don hang\"\n}"
+              "raw": "{\n  \"method\": \"VNPAY\",\n  \"amount\": 189000,\n  \"orderId\": \"{{orderId}}\",\n  \"orderInfo\": \"Thanh toan don hang\"\n}"
             },
             "url": "{{gateway}}/api/payment/pay"
           },

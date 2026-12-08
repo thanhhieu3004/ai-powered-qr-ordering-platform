@@ -18,15 +18,17 @@ import {
   useDishes,
   useSyncEmbedding,
 } from '@/hooks/use-menu';
+import { TablesTab } from '@/components/admin/tables-tab';
 import { formatCurrency } from '@/lib/format';
 import type { DishRequest } from '@/types/domain';
 
-type Tab = 'dishes' | 'categories' | 'combos';
+type Tab = 'dishes' | 'categories' | 'combos' | 'tables';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'dishes', label: 'Món' },
   { key: 'categories', label: 'Danh mục' },
   { key: 'combos', label: 'Combo' },
+  { key: 'tables', label: 'Bàn & QR' },
 ];
 
 function AdminContent() {
@@ -34,7 +36,7 @@ function AdminContent() {
 
   return (
     <div>
-      <PageHeader title="Quản trị" description="Quản lý thực đơn, danh mục và combo." />
+      <PageHeader title="Quản trị" description="Quản lý thực đơn, danh mục, combo và bàn ăn (kèm mã QR)." />
 
       <div className="mb-4 flex gap-2">
         {TABS.map((t) => (
@@ -52,6 +54,7 @@ function AdminContent() {
       {tab === 'dishes' && <DishesTab />}
       {tab === 'categories' && <CategoriesTab />}
       {tab === 'combos' && <CombosTab />}
+      {tab === 'tables' && <TablesTab />}
     </div>
   );
 }

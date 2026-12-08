@@ -1,11 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { CalendarCheck, ChefHat, ClipboardList, CreditCard, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { ChefHat, ClipboardList, CreditCard, QrCode, Sparkles, UtensilsCrossed } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/providers/auth-provider';
 
-const FEATURES = [
+interface Feature {
+  href: string;
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  roles?: string[];
+}
+
+const FEATURES: Feature[] = [
   {
     href: '/menu',
     title: 'Thực đơn & tìm món AI',
@@ -13,39 +21,45 @@ const FEATURES = [
     icon: <UtensilsCrossed className="h-5 w-5" />,
   },
   {
-    href: '/booking',
-    title: 'Đặt bàn',
-    description: 'Tìm bàn trống theo giờ/số khách và đặt bàn tức thì.',
-    icon: <CalendarCheck className="h-5 w-5" />,
+    href: '/menu',
+    title: 'Gọi món bằng QR',
+    description: 'Khách quét QR trên bàn để mở thực đơn, gọi món và hỏi trợ lý AI.',
+    icon: <QrCode className="h-5 w-5" />,
   },
   {
     href: '/orders',
     title: 'Gọi món & thanh toán',
     description: 'Tạo đơn, thêm món, xác nhận và thanh toán VNPay/MoMo.',
     icon: <ClipboardList className="h-5 w-5" />,
+    roles: ['ADMIN', 'WAITER'],
   },
   {
     href: '/ai',
     title: 'Trợ lý AI',
-    description: 'Chat streaming với AI, tự động gọi công cụ đặt bàn/menu.',
+    description: 'Chat streaming với AI, tự động gọi công cụ menu/đơn hàng.',
     icon: <Sparkles className="h-5 w-5" />,
+    roles: ['ADMIN', 'WAITER'],
   },
   {
     href: '/kds',
     title: 'Kitchen Display',
     description: 'Màn hình bếp realtime (SSE) cho nhân viên.',
     icon: <ChefHat className="h-5 w-5" />,
+    roles: ['ADMIN', 'WAITER'],
   },
   {
     href: '/admin',
     title: 'Quản trị',
-    description: 'Quản lý món, danh mục, combo và review.',
+    description: 'Quản lý món, danh mục, combo và bàn ăn.',
     icon: <CreditCard className="h-5 w-5" />,
+    roles: ['ADMIN'],
   },
 ];
 
 export default function HomePage() {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  // Khách (chưa đăng nhập) chỉ thấy tính năng công khai: trang chủ + thực đơn.
+  const features = FEATURES.filter((f) => !f.roles || hasRole(...f.roles));
 
   return (
     <div className="space-y-10">
@@ -54,12 +68,12 @@ export default function HomePage() {
           Microservices · gRPC · Kafka · RAG · MCP
         </p>
         <h1 className="max-w-2xl text-3xl font-bold sm:text-4xl">
-          Đặt bàn và gọi món cho nhà hàng, tất cả trong một giao diện.
+          Gọi món tại bàn bằng QR, tất cả trong một giao diện.
         </h1>
         <p className="mt-3 max-w-2xl text-white/80">
           {user
-            ? `Xin chào ${user.displayName ?? user.username}, bắt đầu khám phá thực đơn hoặc đặt bàn ngay.`
-            : 'Đăng nhập bằng tài khoản demo để đặt bàn, gọi món và trải nghiệm trợ lý AI.'}
+            ? `Xin chào ${user.displayName ?? user.username}, khám phá thực đơn hoặc quét QR trên bàn để gọi món.`
+            : 'Khách quét QR trên bàn để gọi món; nhân viên đăng nhập để quản lý đơn và thực đơn.'}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
@@ -82,8 +96,8 @@ export default function HomePage() {
       <section>
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Chức năng chính</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <Link key={f.href} href={f.href}>
+          {features.map((f) => (
+            <Link key={`${f.href}-${f.title}`} href={f.href}>
               <Card className="h-full transition hover:border-brand-300 hover:shadow-md">
                 <CardHeader className="flex-row items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
@@ -102,11 +116,10 @@ export default function HomePage() {
 
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-3 text-lg font-semibold text-slate-900">Tài khoản demo</h2>
-        <div className="grid gap-3 text-sm sm:grid-cols-3">
-          <div className="rounded-lg bg-slate-50 p-3">
-            <p className="font-medium text-slate-800">customer / customer</p>
-            <p className="text-slate-500">Khách hàng (CUSTOMER)</p>
-          </div>
+        <p className="mb-3 text-sm text-slate-500">
+          Khách chỉ cần quét QR trên bàn để gọi món — không cần tài khoản. Tài khoản dưới đây dành cho nhân viên.
+        </p>
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
           <div className="rounded-lg bg-slate-50 p-3">
             <p className="font-medium text-slate-800">waiter / waiter</p>
             <p className="text-slate-500">Phục vụ (WAITER) — dùng được KDS</p>

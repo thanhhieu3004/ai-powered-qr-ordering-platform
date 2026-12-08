@@ -43,12 +43,4 @@ public class OrderEventConsumer {
             log.warn("Xử lý order.confirmed thất bại: {}", ex.getMessage());
         }
     }
-
-    /**
-     * Khi có booking mới -&gt; chuẩn bị/đảm bảo suất khuyến mãi sẵn sàng (demo: chỉ log).
-     */
-    @KafkaListener(topics = MenuKafkaTopics.BOOKING_CREATED, groupId = "${spring.kafka.consumer.group-id:menu-review-service}")
-    public void onBookingCreated(String payload) {
-        log.info("Nhận booking.created để chuẩn bị tồn kho: {}", payload);
-    }
 }

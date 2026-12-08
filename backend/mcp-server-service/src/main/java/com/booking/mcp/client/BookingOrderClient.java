@@ -1,16 +1,12 @@
 package com.booking.mcp.client;
 
 import com.booking.common.dto.ApiResponse;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -25,35 +21,10 @@ public class BookingOrderClient {
         this.restClient = RestClient.builder().baseUrl(baseUrl).build();
     }
 
-    public List<TableDto> findAvailable(String startTime, String endTime, int partySize) {
-        ApiResponse<List<TableDto>> response = restClient.get()
-                .uri(uriBuilder -> uriBuilder.path("/api/tables/available")
-                        .queryParam("startTime", startTime)
-                        .queryParam("endTime", endTime)
-                        .queryParam("partySize", partySize)
-                        .build())
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {
-                });
-        return response == null ? List.of() : response.data();
-    }
-
-    public BookingDto createBooking(String phone, String name, Long tableId, String startTime,
-                                    String endTime, String note, int partySize) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("tableId", tableId);
-        body.put("customerPhone", phone);
-        body.put("customerName", name);
-        body.put("partySize", partySize);
-        body.put("startTime", startTime);
-        body.put("endTime", endTime);
-        body.put("note", note);
-
-        ApiResponse<BookingDto> response = restClient.post()
-                .uri("/api/bookings")
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+    /** Tra cứu bàn theo mã QR (khách quét QR để gọi món). */
+    public TableDto findTableByQr(String qrCode) {
+        ApiResponse<TableDto> response = restClient.get()
+                .uri("/api/tables/by-qr/{qrCode}", qrCode)
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {
                 });
@@ -69,13 +40,11 @@ public class BookingOrderClient {
         return response == null ? null : response.data();
     }
 
-    public record TableDto(Long id, String number, int capacity, String status) {
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TableDto(Long id, String number, int capacity, String status, UUID qrCode, String qrCodeUrl) {
     }
 
-    public record BookingDto(UUID id, Long tableId, String customerPhone, String customerName, int partySize,
-                             Instant startTime, Instant endTime, String status, String note) {
-    }
-
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record OrderStatusDto(UUID id, Long tableId, String status, long totalAmount) {
     }
 }

@@ -40,10 +40,6 @@ public class RouteConfig {
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
-                .route("booking-order-bookings", r -> r
-                        .path("/api/bookings/**")
-                        .filters(f -> resilience(rateLimit(f, "bookings"), "bookingOrderCB", "booking-order"))
-                        .uri(BOOKING_ORDER))
                 .route("booking-order-orders", r -> r
                         .path("/api/orders/**")
                         .filters(f -> resilience(rateLimit(f, "orders"), "bookingOrderCB", "booking-order"))
@@ -52,9 +48,13 @@ public class RouteConfig {
                         .path("/api/tables/**")
                         .filters(f -> resilience(rateLimit(f, "tables"), "bookingOrderCB", "booking-order"))
                         .uri(BOOKING_ORDER))
+                .route("booking-order-admin-tables", r -> r
+                        .path("/api/admin/tables/**")
+                        .filters(f -> resilience(rateLimit(f, "tables"), "bookingOrderCB", "booking-order"))
+                        .uri(BOOKING_ORDER))
                 .route("menu-review-service", r -> r
                         .path("/api/menu/**", "/api/dishes/**", "/api/categories/**",
-                                "/api/combos/**", "/api/reviews/**")
+                                "/api/combos/**")
                         .filters(f -> resilience(rateLimit(f, "menu"), "menuReviewCB", "menu-review"))
                         .uri(MENU_REVIEW))
                 .route("payment-kitchen-payment", r -> r
@@ -65,6 +65,13 @@ public class RouteConfig {
                         .path("/api/kds/**")
                         .filters(f -> resilience(rateLimit(f, "kds"), "paymentKitchenCB", "payment-kitchen"))
                         .uri(PAYMENT_KITCHEN))
+                // Đặt route public TRƯỚC route /api/ai/** để khớp đúng (predicate chỉ định cụ thể hơn).
+                .route("ai-assistant-public", r -> r
+                        .path("/api/ai/public/**")
+                        // SSE: tắt response-timeout 10s toàn cục, dùng chung rate limit "ai".
+                        .filters(f -> rateLimit(f, "ai"))
+                        .metadata("response-timeout", -1)
+                        .uri(AI_ASSISTANT))
                 .route("ai-assistant", r -> r
                         .path("/api/ai/**")
                         // SSE: tắt response-timeout 10s toàn cục cho route này, và không bọc
