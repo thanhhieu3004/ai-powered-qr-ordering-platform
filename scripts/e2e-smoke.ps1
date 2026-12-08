@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Smoke test end-to-end cho toàn hệ thống booking-order-microservices (Phase 7.1).
+    Smoke test end-to-end cho toàn hệ thống ai-powered-qr-ordering-platform (Phase 7.1).
 
 .DESCRIPTION
-    Kiểm tra: health các service → lấy JWT Keycloak → tìm bàn trống → đặt bàn → check-in
+    Kiểm tra: health các service → lấy JWT Keycloak → lấy bàn + mã QR → tra cứu bàn theo QR
     → tạo đơn + thêm món + confirm (gRPC + outbox) → KDS nhận đơn → tạo payment
     → AI assistant status / MCP tools / SSE streaming.
 
@@ -17,7 +17,7 @@
 param(
     [string]$Gateway = "http://localhost:8087",
     [string]$Keycloak = "http://localhost:8180",
-    [string]$Booking = "http://localhost:8081",
+    [string]$Order = "http://localhost:8081",
     [string]$Menu = "http://localhost:8082",
     [string]$Payment = "http://localhost:8083",
     [string]$Mcp = "http://localhost:8084",
@@ -79,12 +79,7 @@ function Get-AccessToken {
     return $token.access_token
 }
 
-$startTime = (Get-Date).ToUniversalTime().AddHours(1).ToString("yyyy-MM-ddTHH:mm:ssZ")
-$endTime = (Get-Date).ToUniversalTime().AddHours(2).ToString("yyyy-MM-ddTHH:mm:ssZ")
-
-Write-Host "Booking window: $startTime -> $endTime"
-
-Wait-Health "booking-order-service" $Booking
+Wait-Health "order-service" $Order
 Wait-Health "menu-review-service" $Menu
 Wait-Health "payment-kitchen-service" $Payment
 Wait-Health "mcp-server-service" $Mcp

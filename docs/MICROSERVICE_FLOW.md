@@ -2,8 +2,6 @@
 
 Tài liệu này dạy bạn luồng xử lý (request flow) của từng microservice trong hệ thống **Gọi món tại bàn bằng QR**. Mục tiêu là giúp bạn hiểu rõ: một yêu cầu từ client đi qua những bước nào, đến service nào, dùng kỹ thuật gì, trước khi bắt tay vào đọc code hoặc debug.
 
-> ⚠️ **Cập nhật lớn**: phần **đặt bàn (booking)** đã được **loại bỏ**; thay bằng mô hình **mỗi bàn có một mã QR** để khách quét và gọi món trực tiếp. Một số sơ đồ bên dưới vẫn còn nhắc "booking" mang tính lịch sử — hãy đối chiếu với code hiện tại (`TableService`, `TableController`, `OrderService`) và README.
-
 > Ngôn ngữ: Java 21, Spring Boot 3.5, Spring Cloud 2025, Spring AI 1.1.8.
 > Cơ sở hạ tầng: PostgreSQL, Redis, Kafka, Keycloak, Eureka.
 
@@ -12,8 +10,8 @@ Tài liệu này dạy bạn luồng xử lý (request flow) của từng micros
 ## 1. Tổng quan kiến trúc
 
 ```
-Client ──▶ API Gateway ──▶ booking-order-service ──(gRPC)──▶ menu-review-service
-              (JWT,           (Booking, Order,                  (Menu, Stock,
+Client ──▶ API Gateway ──▶ order-service ──(gRPC)──▶ menu-review-service
+              (JWT,           (Table, Order,                    (Menu, Stock,
                Rate Limit,      State Machine,                   gRPC Server, Lua,
                Routing)         Redisson Lock, Outbox)          pgvector RAG)
                                      │                                   │
@@ -35,10 +33,10 @@ Client ──▶ API Gateway ──▶ booking-order-service ──(gRPC)──�
 Một khách hàng đặt món ăn và thanh toán trải qua 4 service chính theo thứ tự:
 
 1. **API Gateway** – điểm vào duy nhất: xác thực JWT, giới hạn tốc độ (rate limit), định tuyến.
-2. **booking-order-service** – đặt bàn, tạo đơn, gọi món, chuyển trạng thái qua State Machine, ghi sự kiện vào Outbox → Kafka.
+2. **order-service** – quản lý bàn theo QR, tạo đơn, gọi món, chuyển trạng thái qua State Machine, ghi sự kiện vào Outbox → Kafka.
 3. **menu-review-service** – nhận `order.confirmed` từ Kafka → trừ tồn kho (DB + Redis Lua cho promo), phát sự kiện tồn kho thay đổi.
 4. **payment-kitchen-service** – thanh toán (VNPay/MoMo), tạo đơn bếp (KDS), đẩy realtime qua SSE.
-5. **mcp-server-service** + **ai-assistant-service** – trợ lý AI gọi các công cụ MCP để tìm món, kiểm tra bàn, đặt bàn, xem trạng thái đơn.
+5. **mcp-server-service** + **ai-assistant-service** – trợ lý AI gọi các công cụ MCP để tìm món, tra bàn theo QR, xem trạng thái đơn.
 
 ---
 
@@ -48,7 +46,7 @@ Một khách hàng đặt món ăn và thanh toán trải qua 4 service chính t
 |---------|------|----------------|------------|
 | `eureka-server` | 8761 | Service discovery (đăng ký & tìm kiếm service) | — |
 | `api-gateway` | 8087 | Entry point: JWT, Token Bucket rate limit, Circuit Breaker, routing | — |
-| `booking-order-service` | 8081 | Đặt bàn, gọi món, State Machine, Redisson Lock, Outbox, gRPC client, SSE | PostgreSQL (`booking_order_db`) |
+| `order-service` | 8081 | Quản lý bàn (QR), gọi món, State Machine, Redisson Lock, Outbox, gRPC client, SSE | PostgreSQL (`order_db`) |
 | `menu-review-service` | 8082 (REST), 9082 (gRPC) | Menu, tồn kho, khuyến mãi, gRPC server, Lua promo, pgvector RAG | PostgreSQL (`menu_review_db`) |
 | `payment-kitchen-service` | 8083 | Thanh toán VNPay/MoMo, Kitchen Display System (KDS SSE) | PostgreSQL (`payment_kitchen_db`) |
 | `mcp-server-service` | 8084 | MCP Server (Tools/Resources/Prompts, OAuth2) | — |
@@ -62,15 +60,15 @@ Một khách hàng đặt món ăn và thanh toán trải qua 4 service chính t
 |----------|------------|----------|
 | **JWT / OAuth2 Resource Server** | API Gateway, MCP Server | Xác thực & phân quyền |
 | **Token Bucket (Lua, Redis)** | API Gateway | Giới hạn tốc độ theo user hoặc IP, fail-open khi Redis lỗi |
-| **Redisson Distributed Lock** | booking-order-service | Khoá bàn/đơn để tránh race condition |
-| **State Machine** | booking-order-service | Quản lý trạng thái bàn & đơn (chỉ cho phép chuyển hợp lệ) |
-| **Transactional Outbox** | booking-order-service | Ghi sự kiện cùng transaction nghiệp vụ, publisher nền đẩy sang Kafka (at-least-once) |
-| **gRPC** | booking-order ↔ menu-review | Lấy giá/tên món, kiểm tra tồn kho trước khi xác nhận đơn |
+| **Redisson Distributed Lock** | order-service | Khoá bàn/đơn để tránh race condition |
+| **State Machine** | order-service | Quản lý trạng thái bàn & đơn (chỉ cho phép chuyển hợp lệ) |
+| **Transactional Outbox** | order-service | Ghi sự kiện cùng transaction nghiệp vụ, publisher nền đẩy sang Kafka (at-least-once) |
+| **gRPC** | order-service ↔ menu-review | Lấy giá/tên món, kiểm tra tồn kho trước khi xác nhận đơn |
 | **Lua Script (Redis)** | menu-review-service | Trừ suất khuyến mãi atomic, không race condition |
 | **pgvector + RAG** | menu-review-service | Tìm món theo mô tả tự nhiên (cosine similarity) |
 | **Payment Strategy** | payment-kitchen-service | Hỗ trợ VNPay + MoMo theo mẫu Strategy |
-| **Idempotency (Redis + DB)** | payment-kitchen-service, booking-order-service | Tránh xử lý trùng khi gửi lại yêu cầu |
-| **SSE (Server-Sent Events)** | booking-order, payment-kitchen, ai-assistant | Thêm trạng thái realtime cho client |
+| **Idempotency (Redis + DB)** | payment-kitchen-service, order-service | Tránh xử lý trùng khi gửi lại yêu cầu |
+| **SSE (Server-Sent Events)** | order-service, payment-kitchen, ai-assistant | Thêm trạng thái realtime cho client |
 | **MCP (streamable-http)** | mcp-server ↔ ai-assistant | AI gọi công cụ (tool) của hệ thống nhà hàng |
 | **Kafka** | Tất cả service nghiệp vụ | Event bus kết nối các service một cách bất đồng bộ |
 
@@ -78,14 +76,11 @@ Một khách hàng đặt món ăn và thanh toán trải qua 4 service chính t
 
 ## 4. Kafka Topics (tổng quan)
 
-Các topic do **booking-order-service** sản xuất:
+Các topic do **order-service** sản xuất:
 
 | Topic | Ý nghĩa | Người tiêu thụ |
 |-------|---------|----------------|
-| `booking.created` | Đặt bàn thành công | menu-review (chuẩn bị promo) |
-| `booking.checked_in` | Khách check-in | — |
-| `booking.cancelled` | Hủy đặt bàn | — |
-| `table.status.changed` | Trạng thái bàn đổi | — |
+| `table.status.changed` | Trạng thái bàn đổi | ai-assistant (reset phiên chat của bàn) |
 | `order.created` | Tạo đơn | — |
 | `order.confirmed` | Xác nhận đơn | menu-review (trừ tồn kho), payment-kitchen (tạo đơn bếp) |
 | `order.status.changed` | Đơn thay đổi trạng thái | — |
@@ -105,7 +100,7 @@ Các topic do **payment-kitchen-service** sản xuất:
 
 ## 5. Danh mục trạng thái (State Machine)
 
-**Bàn (`TableStatus`):** `EMPTY → RESERVED → OCCUPIED → ORDERING → PAID → EMPTY`, có nhánh `CANCELLED`.
+**Bàn (`TableStatus`):** `EMPTY → ORDERING → PAID → EMPTY`, có nhánh `CANCELLED`.
 
 **Đơn (`OrderStatus`):** `DRAFT → CONFIRMED → PREPARING → READY → SERVED → PAID`, có nhánh `CANCELLED`.
 
@@ -158,7 +153,7 @@ Client (có Access Token từ Keycloak)
         ▼
 ┌─────────────────────────────────────────────────────────┐
 │ 4. Route qua Spring Cloud LoadBalancer (Eureka)         │
-│    - lb://booking-order-service, lb://menu-review-...   │
+│    - lb://order-service, lb://menu-review-...   │
 │    - Giải quyết instance trực tiếp từ Eureka            │
 └─────────────────────────────────────────────────────────┘
         │
@@ -172,8 +167,9 @@ Client (có Access Token từ Keycloak)
 
 | Route | Path | Destination | Rate limit | Circuit Breaker |
 |-------|------|-------------|------------|-----------------|
-| booking-order-orders | `/api/orders/**` | lb://booking-order-service | `orders` | bookingOrderCB |
-| booking-order-tables | `/api/tables/**` | lb://booking-order-service | `tables` | bookingOrderCB |
+| order-service-orders | `/api/orders/**` | lb://order-service | `orders` | orderServiceCB |
+| order-service-tables | `/api/tables/**` | lb://order-service | `tables` | orderServiceCB |
+| order-service-admin-tables | `/api/admin/tables/**` | lb://order-service | `tables` | orderServiceCB |
 | menu-review-service | `/api/menu/**`, `/api/dishes/**`, `/api/categories/**`, `/api/combos/**` | lb://menu-review-service | `menu` | menuReviewCB |
 | payment-kitchen-payment | `/api/payment/**` | lb://payment-kitchen-service | `payment` | paymentKitchenCB |
 | payment-kitchen-kds | `/api/kds/**` | lb://payment-kitchen-service | `kds` | paymentKitchenCB |
@@ -206,7 +202,7 @@ Gọi qua gateway (kèm JWT):
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
-  http://localhost:8087/api/tables/available?startTime=2026-12-07T19:00:00Z&endTime=2026-12-07T21:00:00Z&partySize=2
+  http://localhost:8087/api/tables/by-qr/<qrCode>
 ```
 
 Phản hồi kèm header rate limit:
@@ -228,116 +224,47 @@ Content-Type: application/json
 
 ---
 
-Tiếp theo: **Phần 3 – Luồng chi tiết Booking-Order Service**.
-# Phần 3 — Luồng chi tiết: Booking-Order Service (`booking-order-service`, port 8081)
+Tiếp theo: **Phần 3 – Luồng chi tiết Order Service**.
+# Phần 3 — Luồng chi tiết: Order Service (`order-service`, port 8081)
 
-Đây là **service nghiệp vụ cốt lõi** xử lý đặt bàn và gọi món. Sử dụng State Machine, Redisson Distributed Lock, Transactional Outbox, gRPC client, SSE.
+Đây là **service nghiệp vụ cốt lõi** xử lý bàn theo QR và gọi món. Sử dụng State Machine, Redisson Distributed Lock, Transactional Outbox, gRPC client, SSE.
 
 ---
 
-## 3.1 Luồng đặt bàn (Create Booking)
+## 3.1 Luồng quét QR & tra bàn (Find Table by QR)
+
+Khách quét mã QR dán tại bàn; ứng dụng tra bàn theo mã QR để mở phiên gọi món.
 
 ```
-Client ──POST /api/bookings──▶ BookingController ──▶ BookingService
-                                (Idempotency-Key header bắt buộc)
+Client ──GET /api/tables/by-qr/{qrCode}──▶ TableController ──▶ TableService
         │
         ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ 1. Validate cửa sổ thời gian: endTime phải sau startTime            │
-│ 2. Kiểm tra Idempotency-Key (bắt buộc, thiếu → 400)                │
-│ 3. Redisson lock theo bàn: tableLock(tableId)                      │
-│    └─ Trong lock, chạy TransactionTemplate (transaction)           │
-│       a. Kiểm tra idempotency: cùng key đã dùng?                   │
-│          - Có → trả lại booking cũ (idempotent)                    │
-│          - Không → tiếp tục                                         │
-│       b. Lấy thông tin bàn (requireTable), kiểm tra sức chứa      │
-│       c. Kiểm tra trùng giờ: tồn booking CONFIRMED/CHECKED_IN      │
-│          trùng khoảng thời gian trên cùng bàn? → 409 conflict      │
-│       d. Tạo Booking mới (UUID), saveAndFlush                      │
-│       e. Nếu bàn đang EMPTY → chuyển trạng thái qua TableEvent.RESERVE│
-│          (TableStateMachine: EMPTY → RESERVED), ghi outbox         │
-│       f. Ghi sự kiện vào Outbox (cùng transaction):                │
-│          topic = booking.created, payload = BookingCreated         │
+│ 1. TableService.findByQrCode(qrCode):                               │
+│    - Tìm bàn theo qr_code (chưa xoá mềm)                            │
+│    - Không thấy → 404 NOT_FOUND                                     │
+│    - ensureQr(): backfill mã QR/ảnh QR nếu bản ghi cũ còn thiếu     │
+│ 2. Trả về TableResponse kèm orderUrl (link gọi món) cho client      │
 └─────────────────────────────────────────────────────────────────────┘
         │
         ▼
-   Commit transaction (dữ liệu + outbox event ghi cùng lúc)
-        │
-        ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│ 4. Sau transaction commit:                                          │
-│    - Broadcast SSE đến client theo bookingId (trạng thái mới)       │
-│    - Trả về BookingResponse                                         │
-└─────────────────────────────────────────────────────────────────────┘
-        │
-        ▼
-   OutboxPublisher (nền, @Scheduled mỗi 1s) đọc outbox chưa publish
-        │
-        ▼
-   Gửi event booking.created lên Kafka topic "booking.created"
+   Client mở trang gọi món của bàn và kết nối SSE:
+   GET /api/tables/{id}/status  (trạng thái bàn/đơn realtime)
 ```
 
 ### State Machine của Bàn (TableStatus)
-`EMPTY → RESERVED → OCCUPIED → ORDERING → PAID → EMPTY`, có nhánh `CANCELLED`.
+`EMPTY → ORDERING → PAID → EMPTY`, có nhánh `CANCELLED`.
 
-Sự kiện quan trọng: `RESERVE` (đặt bàn), `CHECK_IN` (check-in), `START_ORDER` (bắt đầu gọi món), `PAY` (thanh toán), `CANCEL` (hủy).
+Sự kiện quan trọng: `START_ORDER` (EMPTY → ORDERING khi bắt đầu gọi món), `PAY` (ORDERING → PAID), `CANCEL` (ORDERING → CANCELLED), `COMPLETE` (PAID/CANCELLED → EMPTY).
 
----
-
-## 3.2 Luồng check-in (Check In)
-
-```
-POST /api/bookings/{id}/checkin
-        │
-        ▼
-BookingService.checkIn(bookingId)
-        │
-        ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│ 1. Redisson lock theo đơn: "booking:" + bookingId                  │
-│ 2. Transaction:                                                     │
-│    - Lấy booking, kiểm tra status == CONFIRMED (không → 409)       │
-│    - Đặt status = CHECKED_IN, lưu                                  │
-│    - Chuyển bàn qua TableEvent.CHECK_IN (RESERVED → OCCUPIED)      │
-│    - Ghi outbox: booking.checked_in                                │
-└─────────────────────────────────────────────────────────────────────┘
-        │
-        ▼
-   Broadcast SSE: "Khách đã check-in, bàn chuyển sang OCCUPIED"
-   Trả về BookingResponse
-```
+Khi tạo đơn đầu tiên cho bàn đang `EMPTY`, `TableService.transition(START_ORDER)` chuyển bàn sang `ORDERING` và ghi outbox `table.status.changed`.
 
 ---
 
-## 3.3 Luồng hủy đặt bàn (Cancel Booking)
+## 3.2 Luồng tạo đơn (Create Order)
 
 ```
-POST /api/bookings/{id}/cancel
-        │
-        ▼
-BookingService.cancel(bookingId)
-        │
-        ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│ 1. Redisson lock theo đơn: "booking:" + bookingId                  │
-│ 2. Transaction:                                                     │
-│    - Kiểm tra status CONFIRMED hoặc CHECKED_IN (không → 409)       │
-│    - Đặt status = CANCELLED, lưu                                   │
-│    - Nếu bàn có thể chuyển theo TableEvent.CANCEL → chuyển bàn     │
-│    - Ghi outbox: booking.cancelled                                 │
-└─────────────────────────────────────────────────────────────────────┘
-        │
-        ▼
-   Broadcast SSE: "Đặt bàn đã hủy"
-   Trả về BookingResponse
-```
-
----
-
-## 3.4 Luồng tạo đơn (Create Order)
-
-```
-POST /api/orders  (kèm bookingId, tableId)
+POST /api/orders  (kèm tableId)
         │
         ▼
 OrderService.create(request)
@@ -346,8 +273,9 @@ OrderService.create(request)
 ┌─────────────────────────────────────────────────────────────────────┐
 │ 1. Redisson lock theo bàn: tableLock(tableId)                      │
 │ 2. Transaction:                                                     │
-│    - Lấy bàn, kiểm tra status OCCUPIED hoặc ORDERING               │
-│    - Nếu OCCUPIED → chuyển qua TableEvent.START_ORDER (→ ORDERING)  │
+│    - Lấy bàn (requireTable)                                         │
+│    - Nếu bàn EMPTY → TableEvent.START_ORDER (EMPTY → ORDERING)      │
+│      Nếu bàn không phải ORDERING → 409 conflict                     │
 │    - Tạo CustomerOrder mới (UUID, status = DRAFT), lưu             │
 │    - Ghi outbox: order.created                                     │
 └─────────────────────────────────────────────────────────────────────┘
@@ -359,7 +287,7 @@ OrderService.create(request)
 
 ---
 
-## 3.5 Luồng thêm món (Add Item)
+## 3.3 Luồng thêm món (Add Item)
 
 ```
 POST /api/orders/{id}/items  (kèm dishId, quantity, note)
@@ -387,7 +315,7 @@ OrderService.addItem(orderId, request)
 
 ---
 
-## 3.6 Luồng xác nhận đơn (Confirm Order)
+## 3.4 Luồng xác nhận đơn (Confirm Order)
 
 ```
 POST /api/orders/{id}/confirm
@@ -418,7 +346,7 @@ OrderService.confirm(orderId)
 
 ---
 
-## 3.7 Luồng chuyển trạng thái đơn (Prepare / Ready / Serve / Pay / Cancel)
+## 3.5 Luồng chuyển trạng thái đơn (Prepare / Ready / Serve / Pay / Cancel)
 
 Các endpoint: `POST /api/orders/{id}/prepare|ready|serve|pay|cancel`
 
@@ -438,7 +366,7 @@ OrderService.transition(orderId, event, topic, message)
 └─────────────────────────────────────────────────────────────────────┘
         │
         ▼
-   Broadcast SSE (kèm bookingId nếu có)
+   Broadcast SSE (theo tableId)
    Trả về OrderResponse
 ```
 
@@ -447,24 +375,24 @@ OrderService.transition(orderId, event, topic, message)
 
 ---
 
-## 3.8 SSE trạng thái đặt bàn / đơn
+## 3.6 SSE trạng thái bàn / đơn
 
 ```
-GET /api/bookings/{id}/status
+GET /api/tables/{id}/status
         │
         ▼
-BookingService.streamStatus(bookingId)
+TableService.requireTable(id)   (kiểm tra bàn tồn tại)
         │
         ▼
-   BookingStatusStream.register(bookingId) → trả về SseEmitter
-   Client lắng nghe event: session, token, done, error
+   TableStatusStream.register(tableId) → trả về SseEmitter
+   Client lắng nghe event: connected, status
 ```
 
-Mỗi khi trạng thái thay đổi (booking hoặc order), `BookingStatusStream.publish(...)` đẩy `StatusUpdate` tới tất cả emitter đang lắng nghe bookingId đó.
+Mỗi khi trạng thái bàn hoặc đơn thay đổi, `TableStatusStream.publish(tableId, StatusUpdate)` đẩy sự kiện tới tất cả emitter đang lắng nghe `tableId` đó.
 
 ---
 
-## 3.9 Transactional Outbox (OutboxWriter + OutboxPublisher)
+## 3.7 Transactional Outbox (OutboxWriter + OutboxPublisher)
 
 **OutboxWriter** (gọi trong transaction nghiệp vụ):
 - Ghi bảng `outbox_event` cùng transaction với dữ liệu nghiệp vụ.
@@ -478,19 +406,20 @@ Mỗi khi trạng thái thay đổi (booking hoặc order), `BookingStatusStream
 
 ---
 
-## 3.10 API chính của Booking-Order Service
+## 3.8 API chính của Order Service
 
 | Endpoint | Method | Mô tả |
 |----------|--------|-------|
-| `/api/tables` | GET | Danh sách tất cả bàn |
-| `/api/tables/available` | GET | Bàn trống theo startTime, endTime, partySize |
-| `/api/bookings` | POST | Đặt bàn (cần Idempotency-Key) |
-| `/api/bookings/{id}` | GET | Xem chi tiết đặt bàn |
-| `/api/bookings/{id}/checkin` | POST | Check-in |
-| `/api/bookings/{id}/cancel` | POST | Hủy đặt bàn |
-| `/api/bookings/{id}/status` | GET | SSE trạng thái realtime |
+| `/api/tables` | GET | Danh sách bàn |
+| `/api/tables/by-qr/{qrCode}` | GET | Tra cứu bàn theo mã QR (khách quét QR) |
+| `/api/tables/{id}/qr` | GET | Ảnh QR của bàn (PNG để in) |
+| `/api/tables/{id}/status` | GET | SSE trạng thái bàn/đơn realtime |
+| `/api/admin/tables` | GET/POST/PUT/DELETE | Quản trị bàn |
+| `/api/admin/tables/{id}/qr/regenerate` | POST | Sinh QR mới |
+| `/api/admin/tables/{id}/qr/regenerate-image` | POST | Render lại ảnh QR |
 | `/api/orders` | POST | Tạo đơn |
 | `/api/orders/{id}` | GET | Xem chi tiết đơn |
+| `/api/orders/by-table/{tableId}` | GET | Đơn của một bàn |
 | `/api/orders/{id}/items` | POST | Thêm món (gRPC lấy giá) |
 | `/api/orders/{id}/confirm` | POST | Xác nhận đơn (gRPC check tồn kho) |
 | `/api/orders/{id}/prepare` | POST | Bếp bắt đầu chế biến |
@@ -504,14 +433,14 @@ Mỗi khi trạng thái thay đổi (booking hoặc order), `BookingStatusStream
 Tiếp theo: **Phần 4 – Luồng chi tiết Menu-Review Service**.
 # Phần 4 — Luồng chi tiết: Menu-Review Service (`menu-review-service`, port 8082 REST, 9082 gRPC)
 
-Service quản lý **menu, tồn kho, khuyến mãi**. Là phía server của gRPC (được booking-order-service gọi) và là consumer của Kafka topic `order.confirmed`.
+Service quản lý **menu, tồn kho, khuyến mãi**. Là phía server của gRPC (được order-service gọi) và là consumer của Kafka topic `order.confirmed`.
 
 ---
 
 ## 4.1 Kiến trúc nội bộ
 
 ```
-Client gRPC (booking-order) ──▶ gRPC Server (MenuService, port 9082)
+Client gRPC (order-service) ──▶ gRPC Server (MenuService, port 9082)
                               │
                               ▼
                           DishService (check giá, tồn kho, detail)
@@ -525,12 +454,12 @@ Kafka Consumer ──▶ OrderEventConsumer ──▶ StockService (trừ tồn 
 
 ---
 
-## 4.2 Luồng gRPC: Check giá và tồn kho (được gọi bởi booking-order-service)
+## 4.2 Luồng gRPC: Check giá và tồn kho (được gọi bởi order-service)
 
-Khi `OrderService.confirm(orderId)` trong booking-order-service cần kiểm tra tồn kho trước khi xác nhận đơn:
+Khi `OrderService.confirm(orderId)` trong order-service cần kiểm tra tồn kho trước khi xác nhận đơn:
 
 ```
-booking-order-service (gRPC client)
+order-service (gRPC client)
         │ batchCheck([{dishId, quantity}, ...])
         ▼
 menu-review-service (gRPC server, MenuService)
@@ -545,7 +474,7 @@ menu-review-service (gRPC server, MenuService)
 └─────────────────────────────────────────────────────────────────────┘
         │
         ▼
-   Nếu tất cả available == true → booking-order tiếp tục confirm
+   Nếu tất cả available == true → order-service tiếp tục confirm
    Nếu có món available == false → ném BusinessException (hết hàng)
 ```
 
@@ -596,14 +525,14 @@ PromoStockService.tryDecrement(dishId, quantity)
    Kết quả: số suất còn lại, hoặc -1 / -2
 ```
 
-> Lưu ý: Suất khuyến mãi được trừ **trước** khi confirm đơn (qua gRPC check trong booking-order). Khi đơn đã confirm, `StockService.decrementPromoStock` trừ tồn kho thực trong DB và phát event `promo.stock.depleted` nếu hết suất.
+> Lưu ý: Suất khuyến mãi được trừ **trước** khi confirm đơn (qua gRPC check trong order-service). Khi đơn đã confirm, `StockService.decrementPromoStock` trừ tồn kho thực trong DB và phát event `promo.stock.depleted` nếu hết suất.
 
 ---
 
 ## 4.5 Luồng trừ tồn kho khi đơn xác nhận (Kafka Consumer)
 
 ```
-Kafka topic: order.confirmed  (do booking-order-service sản xuất)
+Kafka topic: order.confirmed  (do order-service sản xuất)
         │
         ▼
 OrderEventConsumer.onOrderConfirmed(payload)
@@ -622,7 +551,7 @@ OrderEventConsumer.onOrderConfirmed(payload)
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-`OrderEventConsumer` cũng lắng nghe `booking.created` (chỉ log, demo chuẩn bị tồn kho).
+`OrderEventConsumer` chỉ lắng nghe `order.confirmed` để trừ tồn kho; không còn nhánh xử lý nào khác.
 
 ---
 
@@ -680,7 +609,6 @@ curl -X POST http://localhost:8082/api/dishes/sync-embedding
 | Nhận `order.confirmed` | `order.confirmed` | Consume → trừ tồn kho |
 | Phát tồn kho thay đổi | `dish.stock.changed` | Produce |
 | Phát hết suất promo | `promo.stock.depleted` | Produce |
-| Nhận `booking.created` (demo) | `booking.created` | Consume (chỉ log) |
 
 ---
 
@@ -721,7 +649,7 @@ Callback/IPN ──▶ PaymentService.handleCallback ──▶ Kafka: payment.su
 ## 5.2 Luồng tạo giao dịch thanh toán (Pay)
 
 ```
-POST /api/payment/pay  (kèm Idempotency-Key header, bookingId, orderId, amount, method)
+POST /api/payment/pay  (kèm Idempotency-Key header, orderId, amount, method)
         │
         ▼
 PaymentService.pay(request, idempotencyKey)
@@ -810,7 +738,7 @@ Hai lớp bảo vệ:
 ## 5.5 Luồng tạo đơn bếp (KDS) từ Kafka
 
 ```
-Kafka topic: order.confirmed (do booking-order-service sản xuất)
+Kafka topic: order.confirmed (do order-service sản xuất)
         │
         ▼
 OrderConfirmedConsumer.onOrderConfirmed(payload)
@@ -936,54 +864,38 @@ POST /mcp  (mcp-server-service)
 | Tool | Mô tả | Gọi service nào |
 |------|-------|-----------------|
 | `find_dish_rag` | Tìm món theo mô tả tự nhiên, lọc dị ứng | menu-review-service (REST `/api/dishes/rag`) |
-| `find_table_by_qr` | Tra cứu bàn theo mã QR | booking-order-service (REST `/api/tables/by-qr/{qrCode}`) |
-| `get_order_status` | Xem trạng thái đơn | booking-order-service (REST `/api/orders/{id}`) |
+| `find_table_by_qr` | Tra cứu bàn theo mã QR | order-service (REST `/api/tables/by-qr/{qrCode}`) |
+| `get_order_status` | Xem trạng thái đơn | order-service (REST `/api/orders/{id}`) |
 
-**Luồng gọi một ví dụ** (AI muốn đặt bàn):
+**Luồng gọi một ví dụ** (khách quét QR, AI tra bàn):
 
 ```
 AI Client
         │
         ▼
-   Gọi tool: check_table_availability
-   {startTime, endTime, partySize}
+   Gọi tool: find_table_by_qr
+   {qrCode}
         │
         ▼
-   RestaurantMcpTools.checkTableAvailability(...)
+   RestaurantMcpTools.findTableByQr(...)
         │
         ▼
-   BookingOrderClient.findAvailable(startTime, endTime, partySize)
-        │   REST GET http://localhost:8081/api/tables/available?...
+   OrderClient.findTableByQr(qrCode)
+        │   REST GET http://localhost:8081/api/tables/by-qr/{qrCode}
         ▼
-   booking-order-service trả về danh sách bàn trống
+   order-service trả về thông tin bàn (số bàn, sức chứa, trạng thái, orderUrl)
         │
         ▼
-   AIClient nhận kết quả, hiển thị cho người dùng
-        │
-        ▼
-   (Nếu người dùng chọn bàn) AI gọi tool: create_booking
-   {customerPhone, customerName, tableId, startTime, endTime, partySize, note}
-        │
-        ▼
-   RestaurantMcpTools.createBooking(...)
-        │
-        ▼
-   BookingOrderClient.createBooking(...)
-        │   REST POST http://localhost:8081/api/bookings
-        │   Header: Idempotency-Key = UUID.randomUUID()
-        ▼
-   booking-order-service tạo đặt bàn (State Machine, Redisson Lock, Outbox)
-        │
-        ▼
-   Trả về BookingDto cho AI, AI thông báo cho khách
+   AI Client hiển thị bàn + gợi ý món, khách gọi món trực tiếp qua app
 ```
+
+Muốn xem trạng thái đơn, AI gọi tool `get_order_status` → `OrderClient.getOrderStatus(orderId)` → `GET /api/orders/{id}`.
 
 ### 6.1.2 MCP Resources (nguồn dữ liệu chỉ đọc)
 
 | URI | Mô tả | Trả về |
 |-----|-------|--------|
 | `menu://today` | Menu hôm nay | Danh sách món đang phục vụ (JSON) |
-| `policy://deposit` | Chính sách đặt cọc | Nội dung Markdown |
 
 ### 6.1.3 MCP Prompts (mẫu gợi ý)
 
@@ -1016,7 +928,7 @@ AiChatController.streamEvents(...)
 │      • Lưu vào Redis ChatMemory                                     │
 │    - Chế độ LLM thật (có OpenAI key):                               │
 │      • ChatClient với ModelChatMemoryAdvisor (Redis chat memory)    │
-│      • Đăng ký MCP ToolCallbackProvider (4 tool từ MCP server)      │
+│      • Đăng ký MCP ToolCallbackProvider (3 tool từ MCP server)      │
 │      • LLM tự quyết định gọi tool hay không (tool-calling)          │
 │      • Stream token-by-token qua Flux                               │
 │ 4. Gửi event "token" cho mỗi đoạn văn                               │
@@ -1040,7 +952,7 @@ McpClientConfig (tự cấu hình vì starter mặc định không hỗ trợ OA
 │    - Token được cache, tự refresh trước khi hết hạn 30s             │
 │ 3. Xây dựng McpSyncClient                                           │
 │ 4. Tạo ToolCallbackProvider (SyncMcpToolCallbackProvider)           │
-│    → đăng ký 4 MCP tool làm ToolCallback cho Spring AI ChatClient   │
+│    → đăng ký 3 MCP tool làm ToolCallback cho Spring AI ChatClient   │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -1105,9 +1017,8 @@ ai-assistant-service (MCP Client)
         │       │   mcp-server-service (MCP Server)
         │       │       │
         │       │       ├─▶ find_dish_rag ──▶ menu-review-service (REST)
-        │       │       ├─▶ check_table_availability ──▶ booking-order-service (REST)
-        │       │       ├─▶ create_booking ──▶ booking-order-service (REST)
-        │       │       └─▶ get_order_status ──▶ booking-order-service (REST)
+        │       │       ├─▶ find_table_by_qr ──▶ order-service (REST)
+        │       │       └─▶ get_order_status ──▶ order-service (REST)
         │       │
         │       └─ Không: trả lời trực tiếp từ LLM
         │
@@ -1141,7 +1052,7 @@ Tiếp theo: **Phần 7 – Eureka Server, Shared Module, và bảng tóm tắt 
 Eureka là **Service Discovery**. Tất cả service nghiệp vụ khi khởi động sẽ tự đăng ký mình vào Eureka và gửi heartbeat định kỳ.
 
 ```
-Service (booking-order, menu-review, ...)
+Service (order-service, menu-review, ...)
         │
         ▼
    Đăng ký mình lên Eureka (instance ID, host, port, health check URL)
@@ -1151,7 +1062,7 @@ Service (booking-order, menu-review, ...)
         │
         ▼
    API Gateway (Spring Cloud LoadBalancer) tìm service:
-   lb://booking-order-service → Eureka trả về danh sách instance
+   lb://order-service → Eureka trả về danh sách instance
         │
         ▼
    Gateway chọn instance (round-robin) và forward request
@@ -1176,7 +1087,7 @@ Mã dùng chung cho tất cả service:
 - `JwtUtils`, `JsonUtils`, `IdempotencyUtils` – tiện ích xử lý JWT, JSON, idempotency.
 
 ### shared-proto
-Chứa định nghĩa **Protocol Buffers (protobuf)** cho gRPC giữa `booking-order-service` và `menu-review-service`. Dùng để generate code gRPC client/server.
+Chứa định nghĩa **Protocol Buffers (protobuf)** cho gRPC giữa `order-service` và `menu-review-service`. Dùng để generate code gRPC client/server.
 
 ---
 
@@ -1184,57 +1095,25 @@ Chứa định nghĩa **Protocol Buffers (protobuf)** cho gRPC giữa `booking-o
 
 Dưới đây là luồng hoàn chỉnh từ khi khách hàng vào ứng dụng đến khi ăn xong và thanh toán:
 
-### Bước 1: Xem danh sách bàn trống
+### Bước 1: Quét QR & tra bàn
 ```
-Client ──▶ API Gateway (GET /api/tables/available)
+Client ──▶ API Gateway (GET /api/tables/by-qr/{qrCode})
            │ JWT + Rate Limit (IP hoặc User)
            ▼
-   booking-order-service (TableService.findAvailable)
-           │ PostgreSQL: tìm bàn trống theo giờ, số khách
+   order-service (TableService.findByQrCode)
+           │ PostgreSQL: tìm bàn theo qr_code (chưa xoá mềm)
            ▼
-   Trả về danh sách bàn
+   Trả về thông tin bàn + orderUrl, mở trang gọi món
 ```
 
-### Bước 2: Đặt bàn
+### Bước 2: Tạo đơn và gọi món
 ```
-Client ──▶ API Gateway (POST /api/bookings, Idempotency-Key)
-           │
+Client ──▶ API Gateway (POST /api/orders, kèm tableId)
            ▼
-   booking-order-service (BookingService.create)
+   order-service (OrderService.create)
    │
    ├─ Redisson lock (tableLock)
-   ├─ Kiểm tra idempotency, sức chứa bàn, trùng giờ
-   ├─ Tạo Booking (status = CONFIRMED)
-   ├─ TableService.transition(RESERVE): EMPTY → RESERVED
-   ├─ Ghi Outbox: booking.created → Kafka
-   └─ Broadcast SSE trạng thái
-           │
-           ▼
-   OutboxPublisher (nền) ──▶ Kafka topic "booking.created"
-```
-
-### Bước 3: Check-in
-```
-Client ──▶ API Gateway (POST /api/bookings/{id}/checkin)
-           ▼
-   booking-order-service (BookingService.checkIn)
-   │
-   ├─ Redisson lock ("booking:" + id)
-   ├─ Kiểm tra status == CONFIRMED
-   ├─ Đặt status = CHECKED_IN
-   ├─ TableService.transition(CHECK_IN): RESERVED → OCCUPIED
-   ├─ Ghi Outbox: booking.checked_in → Kafka
-   └─ Broadcast SSE
-```
-
-### Bước 4: Tạo đơn và gọi món
-```
-Client ──▶ API Gateway (POST /api/orders)
-           ▼
-   booking-order-service (OrderService.create)
-   │
-   ├─ Redisson lock (tableLock)
-   ├─ Chuyển bàn OCCUPIED → ORDERING (START_ORDER)
+   ├─ Bàn EMPTY → TableService.transition(START_ORDER): EMPTY → ORDERING
    ├─ Tạo CustomerOrder (status = DRAFT)
    ├─ Ghi Outbox: order.created → Kafka
    └─ Broadcast SSE
@@ -1244,19 +1123,19 @@ Thêm món:
 ```
 Client ──▶ API Gateway (POST /api/orders/{id}/items)
            ▼
-   booking-order-service (OrderService.addItem)
+   order-service (OrderService.addItem)
    │
    ├─ Redisson lock (orderLock)
-   ├─ gRPC → menu-review-service: getDishDetail(dishId) (giá, tên)
+   ├─ gRPC → menu-review-service: getDishDetail(dishId) (giá, tên, active)
    ├─ Thêm OrderItem vào đơn
    └─ Lưu DB
 ```
 
-### Bước 5: Xác nhận đơn (gửi bếp)
+### Bước 3: Xác nhận đơn (gửi bếp)
 ```
 Client ──▶ API Gateway (POST /api/orders/{id}/confirm)
            ▼
-   booking-order-service (OrderService.confirm)
+   order-service (OrderService.confirm)
    │
    ├─ Redisson lock (orderLock)
    ├─ gRPC → menu-review-service: batchCheck (kiểm tra tồn kho tất cả món)
@@ -1273,7 +1152,7 @@ Client ──▶ API Gateway (POST /api/orders/{id}/confirm)
            └─ SSE KDS: hiển thị đơn mới lên màn hình bếp
 ```
 
-### Bước 6: Bếp chế biến và đánh dấu sẵn sàng
+### Bước 4: Bếp chế biến và đánh dấu sẵn sàng
 ```
 Nhân viên bếp ──▶ API Gateway (POST /api/kds/orders/{id}/status?status=PREPARING)
                   ▼
@@ -1284,7 +1163,7 @@ Nhân viên bếp ──▶ API Gateway (POST /api/kds/orders/{id}/status?status
    └─ Nếu status = READY: Produce Kafka "kitchen.food.ready"
 ```
 
-### Bước 7: Thanh toán
+### Bước 5: Thanh toán
 ```
 Client ──▶ API Gateway (POST /api/payment/pay, Idempotency-Key)
            ▼
@@ -1309,21 +1188,21 @@ VNPay/MoMo server ──▶ API Gateway (GET /api/payment/vnpay/ipn)
    └─ Trả về CallbackAck "00"
 ```
 
-### Bước 8: Đơn hoàn tất (Served / Paid)
+### Bước 6: Đơn hoàn tất (Served / Paid)
 ```
 Nhân viên ──▶ API Gateway (POST /api/orders/{id}/serve)
               ▼
-   booking-order-service: OrderStateMachine SERVED → ...
+   order-service: OrderStateMachine SERVED → ...
               │
               ▼
    (Khi thanh toán xong) POST /api/orders/{id}/pay
               ▼
-   booking-order-service: OrderStateMachine PAY → PAID
+   order-service: OrderStateMachine PAY → PAID
                           TableService.transition(PAY): ORDERING → PAID
                           Ghi Outbox: order.paid → Kafka
 ```
 
-### Bước 9: Hỗ trợ qua AI Assistant (tùy chọn)
+### Bước 7: Hỗ trợ qua AI Assistant (tùy chọn)
 ```
 Khách chat ──▶ API Gateway (POST /api/ai/chat/stream)
                │
@@ -1332,8 +1211,8 @@ Khách chat ──▶ API Gateway (POST /api/ai/chat/stream)
                │
    ├─ Nếu cần tìm món: gọi MCP tool find_dish_rag
    │      └─ mcp-server-service → menu-review-service (REST RAG)
-   ├─ Nếu cần đặt bàn: gọi MCP tool create_booking
-   │      └─ mcp-server-service → booking-order-service (REST)
+   ├─ Nếu cần tra bàn: gọi MCP tool find_table_by_qr
+   │      └─ mcp-server-service → order-service (REST)
    └─ Stream câu trả lời về client qua SSE
       └─ Lưu lịch sử vào Redis ChatMemory
 ```
@@ -1345,7 +1224,7 @@ Khách chat ──▶ API Gateway (POST /api/ai/chat/stream)
 | Service | Kỹ thuật chính | CSDL | Message broker | Real-time |
 |---------|---------------|------|----------------|-----------|
 | API Gateway | JWT, Token Bucket (Lua), Resilience4j CB/Retry | — | — | — |
-| booking-order | State Machine, Redisson Lock, Outbox, gRPC client | PostgreSQL | Kafka (producer) | SSE (booking status) |
+| order-service | State Machine, Redisson Lock, Outbox, gRPC client | PostgreSQL | Kafka (producer) | SSE (trạng thái bàn) |
 | menu-review | gRPC server, Lua (promo stock), pgvector RAG | PostgreSQL | Kafka (consumer+producer) | — |
 | payment-kitchen | Payment Strategy, Idempotency, KDS | PostgreSQL | Kafka (consumer+producer) | SSE (KDS) |
 | mcp-server | MCP (streamable-http), OAuth2 | — | — | — |
@@ -1359,12 +1238,12 @@ Nếu bạn muốn mở IDE và theo dõi code, hãy theo thứ tự này:
 
 1. **Đầu vào:** `*Controller.java` (là REST controller nhận request HTTP).
 2. **Xác thực:** `SecurityHeaderGlobalFilter` (gateway) hoặc `SecurityConfig` (mcp-server).
-3. **Nghiệp vụ:** `*Service.java` (BookingService, OrderService, PaymentService, KitchenService, AiChatService, ...).
-4. **Khóa phân tán:** `DistributedLockService` (booking-order), `IdempotencyService` (payment).
-5. **Gọi service khác:** `MenuGrpcClient` (gRPC), `BookingOrderClient` / `MenuReviewClient` (REST), `KafkaTemplate` (Kafka).
-6. **Sự kiện bất đồng bộ:** `OutboxWriter` + `OutboxPublisher` (booking-order), `OrderEventConsumer` (menu-review), `OrderConfirmedConsumer` (payment-kitchen).
-7. **Real-time:** `BookingStatusStream` (SSE booking), `KdsSseRegistry` (SSE bếp), `AiChatService.stream` (SSE chat).
+3. **Nghiệp vụ:** `*Service.java` (TableService, OrderService, PaymentService, KitchenService, AiChatService, ...).
+4. **Khóa phân tán:** `DistributedLockService` (order-service), `IdempotencyService` (payment).
+5. **Gọi service khác:** `MenuGrpcClient` (gRPC), `OrderClient` / `MenuReviewClient` (REST), `KafkaTemplate` (Kafka).
+6. **Sự kiện bất đồng bộ:** `OutboxWriter` + `OutboxPublisher` (order-service), `OrderEventConsumer` (menu-review), `OrderConfirmedConsumer` (payment-kitchen).
+7. **Real-time:** `TableStatusStream` (SSE trạng thái bàn), `KdsSseRegistry` (SSE bếp), `AiChatService.stream` (SSE chat).
 
 ---
 
-🎉 **Bạn đã nắm được luồng của tất cả microservice.** Bắt đầu bằng `api-gateway` (điểm vào), rồi `booking-order-service` (cốt lõi), sau đó đến các service liên kết qua Kafka và gRPC.
+🎉 **Bạn đã nắm được luồng của tất cả microservice.** Bắt đầu bằng `api-gateway` (điểm vào), rồi `order-service` (cốt lõi), sau đó đến các service liên kết qua Kafka và gRPC.

@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.booking</groupId>
+    <groupId>com.qro</groupId>
     <artifactId>eureka-server</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <name>eureka-server</name>

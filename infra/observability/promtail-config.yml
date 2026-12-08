@@ -9,7 +9,7 @@ clients:
   - url: http://loki:3100/loki/api/v1/push
 
 scrape_configs:
-  # Gom log của mọi container thuộc compose project "booking-order" qua Docker socket.
+  # Gom log của mọi container thuộc compose project "ai-powered-qr-ordering-platform" qua Docker socket.
   - job_name: docker
     docker_sd_configs:
       - host: unix:///var/run/docker.sock
@@ -19,7 +19,7 @@ scrape_configs:
         regex: '/(.*)'
         target_label: container
       - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
-        regex: 'booking-order'
+        regex: 'ai-powered-qr-ordering-platform'
         action: keep
       - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
         target_label: service

@@ -1,4 +1,4 @@
-# Frontend — Booking & Order
+# Frontend — AI-Powered QR Ordering Platform
 
 Giao diện web cho hệ thống gọi món tại bàn bằng QR, xây dựng bằng **Next.js 15 (App Router) + TypeScript + Tailwind CSS**, gọi tập trung qua **API Gateway** (`http://localhost:8087`).
 

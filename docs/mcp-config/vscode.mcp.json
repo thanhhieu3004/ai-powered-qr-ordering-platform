@@ -1,6 +1,6 @@
 {
   "servers": {
-    "restaurant-booking": {
+    "restaurant": {
       "type": "http",
       "url": "http://localhost:8084/mcp",
       "headers": {

@@ -1,7 +1,7 @@
 -- ============================================================
 -- Token Bucket rate limiter (atomic, chạy trong Redis)
 --
--- KEYS[1] : khoá bucket, ví dụ "ratelimit:bookings:user:abc"
+-- KEYS[1] : khoá bucket, ví dụ "ratelimit:orders:user:abc"
 -- ARGV[1] : capacity        - sức chứa tối đa của bucket (burst)
 -- ARGV[2] : refillRate      - số token nạp thêm mỗi giây
 -- ARGV[3] : now             - thời điểm hiện tại (epoch millis)

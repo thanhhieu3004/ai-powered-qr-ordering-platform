@@ -11,12 +11,12 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.booking</groupId>
-    <artifactId>booking-order-microservices</artifactId>
+    <groupId>com.qro</groupId>
+    <artifactId>ai-powered-qr-ordering-platform</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>booking-order-microservices</name>
-    <description>Restaurant booking + online ordering microservices (gRPC, Redisson, Outbox, MCP, RAG)</description>
+    <name>ai-powered-qr-ordering-platform</name>
+    <description>Restaurant QR ordering microservices (gRPC, Redisson, Outbox, MCP, RAG)</description>
 
     <properties>
         <java.version>21</java.version>
@@ -37,7 +37,7 @@
         <module>shared</module>
         <module>eureka-server</module>
         <module>api-gateway</module>
-        <module>booking-order-service</module>
+        <module>order-service</module>
         <module>menu-review-service</module>
         <module>payment-kitchen-service</module>
         <module>mcp-server-service</module>
@@ -61,12 +61,12 @@
                 <scope>import</scope>
             </dependency>
             <dependency>
-                <groupId>com.booking</groupId>
+                <groupId>com.qro</groupId>
                 <artifactId>shared-common</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.booking</groupId>
+                <groupId>com.qro</groupId>
                 <artifactId>shared-proto</artifactId>
                 <version>${project.version}</version>
             </dependency>

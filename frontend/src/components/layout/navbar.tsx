@@ -39,7 +39,7 @@ export function Navbar() {
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white">
             <UtensilsCrossed className="h-5 w-5" />
           </span>
-          <span className="hidden sm:inline">Booking &amp; Order</span>
+          <span className="hidden sm:inline">QR Ordering</span>
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex">

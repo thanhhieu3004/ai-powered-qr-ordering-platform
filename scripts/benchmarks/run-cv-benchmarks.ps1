@@ -16,7 +16,7 @@ try {
     mvn -pl api-gateway -am test '-Dtest=TokenBucketRateLimiterBenchmarkTest' '-DfailIfNoTests=false' '-Dsurefire.failIfNoSpecifiedTests=false'
 
     Write-Host '==> [2/2] Kafka Transactional Outbox benchmark...' -ForegroundColor Cyan
-    mvn -pl booking-order-service -am test '-Dtest=OutboxKafkaBenchmarkTest' '-DfailIfNoTests=false' '-Dsurefire.failIfNoSpecifiedTests=false'
+    mvn -pl order-service -am test '-Dtest=OutboxKafkaBenchmarkTest' '-DfailIfNoTests=false' '-Dsurefire.failIfNoSpecifiedTests=false'
 }
 finally {
     Pop-Location
@@ -25,4 +25,4 @@ finally {
 Write-Host ''
 Write-Host 'Báo cáo before/after:' -ForegroundColor Green
 Write-Host ' - backend/api-gateway/target/cv-evidence/redis-rate-limiter-before-after.md'
-Write-Host ' - backend/booking-order-service/target/cv-evidence/kafka-outbox-before-after.md'
+Write-Host ' - backend/order-service/target/cv-evidence/kafka-outbox-before-after.md'

@@ -12,7 +12,7 @@ eureka:
       defaultZone: http://eureka:8761/eureka/
 
 clients:
-  booking-order:
-    base-url: http://booking-order-service:8081
+  order:
+    base-url: http://order-service:8081
   menu:
     base-url: http://menu-review-service:8082

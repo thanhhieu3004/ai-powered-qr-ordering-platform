@@ -12,7 +12,7 @@ COPY shared/shared-common/pom.xml shared/shared-common/
 COPY shared/shared-proto/pom.xml shared/shared-proto/
 COPY eureka-server/pom.xml eureka-server/
 COPY api-gateway/pom.xml api-gateway/
-COPY booking-order-service/pom.xml booking-order-service/
+COPY order-service/pom.xml order-service/
 COPY menu-review-service/pom.xml menu-review-service/
 COPY payment-kitchen-service/pom.xml payment-kitchen-service/
 COPY mcp-server-service/pom.xml mcp-server-service/

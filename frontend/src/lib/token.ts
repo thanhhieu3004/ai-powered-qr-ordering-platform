@@ -2,10 +2,10 @@
 
 import type { AuthUser } from '@/types/api';
 
-const TOKEN_KEY = 'booking.access_token';
-const REFRESH_KEY = 'booking.refresh_token';
-const EXPIRES_KEY = 'booking.expires_at';
-const USER_KEY = 'booking.user';
+const TOKEN_KEY = 'qro.access_token';
+const REFRESH_KEY = 'qro.refresh_token';
+const EXPIRES_KEY = 'qro.expires_at';
+const USER_KEY = 'qro.user';
 
 function isBrowser() {
   return typeof window !== 'undefined';

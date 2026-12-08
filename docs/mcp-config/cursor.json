@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "restaurant-booking": {
+    "restaurant": {
       "url": "http://localhost:8084/mcp",
       "transport": "streamable-http",
       "headers": {

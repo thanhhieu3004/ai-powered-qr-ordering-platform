@@ -1,0 +1,246 @@
+package com.qro.ai.service;
+
+import com.qro.ai.AiAssistantProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
+import reactor.netty.http.client.PrematureCloseException;
+import reactor.util.retry.Retry;
+
+import java.net.ConnectException;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
+
+/**
+ * Điều phối hội thoại: gọi LLM (nếu có) với tool-calling + memory, hoặc trả lời demo khi
+ * chưa cấu hình OpenAI. Cả hai trường hợp đều stream token qua {@link Flux}.
+ */
+@Service
+public class AiChatService {
+
+    private static final Logger log = LoggerFactory.getLogger(AiChatService.class);
+
+    private final ChatClient chatClient;
+    private final ChatClient publicChatClient;
+    private final ChatMemory chatMemory;
+    private final String publicSystemPrompt;
+    private final boolean demo;
+
+    public AiChatService(ObjectProvider<ChatModel> chatModelProvider,
+                         ObjectProvider<ToolCallbackProvider> toolCallbackProvider,
+                         ChatMemory chatMemory,
+                         AiAssistantProperties properties,
+                         @Value("${spring.ai.openai.api-key:}") String apiKey) {
+        this.chatMemory = chatMemory;
+        this.publicSystemPrompt = properties.getPublicSystemPrompt();
+
+        ChatModel model = chatModelProvider.getIfAvailable();
+        ToolCallbackProvider tools = toolCallbackProvider.getIfAvailable();
+
+        ChatClient client = null;
+        ChatClient publicClient = null;
+        if (model != null) {
+            ChatClient.Builder builder = ChatClient.builder(model)
+                    .defaultSystem(properties.getSystemPrompt())
+                    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory)
+                            .scheduler(Schedulers.boundedElastic())
+                            .build());
+            if (tools != null) {
+                builder.defaultToolCallbacks(tools);
+            }
+            client = builder.build();
+
+            // Client riêng cho khách quét QR: chỉ expose allow-list tool (không đặt/huỷ đơn).
+            ChatClient.Builder publicBuilder = ChatClient.builder(model)
+                    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory)
+                            .scheduler(Schedulers.boundedElastic())
+                            .build());
+            if (tools != null) {
+                publicBuilder.defaultToolCallbacks(filterTools(tools, properties.getPublicTools()));
+            }
+            publicClient = publicBuilder.build();
+        }
+        this.chatClient = client;
+        this.publicChatClient = publicClient;
+
+        boolean realKey = apiKey != null && !apiKey.isBlank() && !"demo-not-set".equals(apiKey);
+        String mode = properties.getMode() == null ? "auto" : properties.getMode().toLowerCase(Locale.ROOT);
+        this.demo = "demo".equals(mode) || model == null || !realKey;
+        if (demo) {
+            log.info("AI Assistant chạy ở chế độ DEMO (mode={}, model={}, openaiKey={}). "
+                            + "Đặt OPENAI_API_KEY + AI_MODE=openai để bật LLM thật.",
+                    mode, model == null ? "none" : model.getClass().getSimpleName(),
+                    realKey ? "có" : "chưa có");
+        } else {
+            log.info("AI Assistant dùng LLM thật (mode={})", mode);
+        }
+    }
+
+    public boolean isDemo() {
+        return demo;
+    }
+
+    public boolean hasToolCalling() {
+        return chatClient != null;
+    }
+
+    /**
+     * Stream câu trả lời token-by-token. {@code sessionId} phải khác rỗng.
+     */
+    public Flux<String> stream(String sessionId, String message) {
+        if (demo) {
+            return demoStream(sessionId, message);
+        }
+        return withTransientRetry(() -> chatClient.prompt()
+                .user(message)
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, sessionId))
+                .stream()
+                .content())
+                .onErrorResume(ex -> {
+                    log.warn("Gọi LLM thất bại (session={}): {}", sessionId, ex.getMessage());
+                    return Flux.just("\n[AI tạm thời không phản hồi: " + safeMessage(ex) + "]");
+                });
+    }
+
+    /**
+     * Stream câu trả lời cho khách quét QR tại bàn. Session dùng chung theo bàn
+     * ({@code table:{tableId}}) và chỉ được dùng các tool trong allow-list.
+     */
+    public Flux<String> streamForTable(Long tableId, String tableNumber, String message) {
+        String sessionId = "table:" + tableId;
+        if (demo || publicChatClient == null) {
+            return demoTableStream(sessionId, tableNumber, message);
+        }
+        String system = publicSystemPrompt
+                + "\nNgữ cảnh: khách đang ngồi ở bàn số " + displayTable(tableNumber, tableId)
+                + " (tableId=" + tableId + "). Chỉ hỗ trợ các câu hỏi liên quan tới bàn này.";
+        return withTransientRetry(() -> publicChatClient.prompt()
+                .system(system)
+                .user(message)
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, sessionId))
+                .stream()
+                .content())
+                .onErrorResume(ex -> {
+                    log.warn("Gọi LLM thất bại (table={}): {}", tableId, ex.getMessage());
+                    return Flux.just("\n[AI tạm thời không phản hồi: " + safeMessage(ex) + "]");
+                });
+    }
+
+    /**
+     * Retry lỗi mạng tạm thời (Cloudflare/ISP reset kết nối) khi CHƯA có token nào được
+     * stream ra, tránh nhân đôi nội dung nếu lỗi xảy ra giữa stream.
+     *
+     * <p>Phải dùng {@link Flux#defer(Supplier)} để mỗi lần retry dựng lại ChatClient
+     * request: advisor chain của Spring AI là one-shot, resubscribe lại sẽ ném
+     * "No StreamAdvisors available to execute".
+     */
+    private static Flux<String> withTransientRetry(Supplier<Flux<String>> request) {
+        AtomicBoolean emitted = new AtomicBoolean(false);
+        return Flux.defer(() -> {
+                    emitted.set(false);
+                    return request.get();
+                })
+                .doOnNext(token -> emitted.set(true))
+                .retryWhen(Retry.backoff(2, Duration.ofMillis(300))
+                        .maxBackoff(Duration.ofSeconds(2))
+                        .filter(ex -> !emitted.get() && isTransientNetworkError(ex)));
+    }
+
+    private static boolean isTransientNetworkError(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof PrematureCloseException || t instanceof ConnectException) {
+                return true;
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    private static String displayTable(String tableNumber, Long tableId) {
+        return tableNumber == null || tableNumber.isBlank() ? String.valueOf(tableId) : tableNumber;
+    }
+
+    private static ToolCallback[] filterTools(ToolCallbackProvider tools, List<String> allowed) {
+        if (allowed == null || allowed.isEmpty()) {
+            return new ToolCallback[0];
+        }
+        Set<String> allowSet = new HashSet<>(allowed);
+        return Arrays.stream(tools.getToolCallbacks())
+                .filter(callback -> allowSet.contains(callback.getToolDefinition().name()))
+                .toArray(ToolCallback[]::new);
+    }
+
+    private Flux<String> demoStream(String sessionId, String message) {
+        return Flux.defer(() -> {
+            String answer = demoAnswer(message);
+            chatMemory.add(sessionId, List.of(new UserMessage(message), new AssistantMessage(answer)));
+            return Flux.fromArray(answer.split("(?<=\\s)"))
+                    .delayElements(Duration.ofMillis(10));
+        });
+    }
+
+    private Flux<String> demoTableStream(String sessionId, String tableNumber, String message) {
+        return Flux.defer(() -> {
+            String answer = demoTableAnswer(tableNumber, message);
+            chatMemory.add(sessionId, List.of(new UserMessage(message), new AssistantMessage(answer)));
+            return Flux.fromArray(answer.split("(?<=\\s)"))
+                    .delayElements(Duration.ofMillis(10));
+        });
+    }
+
+    private String demoTableAnswer(String tableNumber, String message) {
+        return """
+                Xin chào! Mình là trợ lý gọi món cho bàn %s.
+
+                Bạn vừa hỏi: "%s"
+
+                Ở chế độ DEMO mình trả lời mẫu. Khi bật LLM thật (OPENAI_API_KEY + AI_MODE=openai),
+                mình sẽ tự gọi công cụ để:
+                - Tìm món theo mô tả (find_dish_rag), ví dụ "món chay không cay dưới 100k"
+                - Tra cứu bàn theo mã QR (find_table_by_qr)
+                - Xem trạng thái đơn của bàn (get_order_status)
+
+                Bạn cứ hỏi về thực đơn hoặc tình trạng gọi món của bàn nhé!
+                """.formatted(displayTable(tableNumber, null), message == null ? "" : message.trim());
+    }
+
+    private String demoAnswer(String message) {
+        return """
+                Xin chào! Mình đang chạy ở chế độ DEMO vì chưa cấu hình OPENAI_API_KEY.
+
+                Bạn vừa hỏi: "%s"
+
+                Khi bật LLM thật (OPENAI_API_KEY + AI_MODE=openai), mình sẽ tự gọi các MCP tool:
+                - find_dish_rag: tìm món theo mô tả, lọc dị ứng
+                - find_table_by_qr: tra cứu bàn theo mã QR
+                - get_order_status: xem trạng thái đơn
+
+                Bạn có thể xem tool đang kết nối tại GET /api/ai/mcp/tools.
+                """.formatted(message == null ? "" : message.trim());
+    }
+
+    private static String safeMessage(Throwable ex) {
+        String text = ex.getMessage();
+        return text == null || text.isBlank() ? ex.getClass().getSimpleName() : text;
+    }
+}

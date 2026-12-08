@@ -98,7 +98,7 @@ resilience4j:
         automatic-transition-from-open-to-half-open-enabled: true
         register-health-indicator: true
     instances:
-      bookingOrderCB:
+      orderServiceCB:
         base-config: default
       menuReviewCB:
         base-config: default
@@ -112,7 +112,7 @@ resilience4j:
         timeout-duration: 8s
         cancel-running-future: true
     instances:
-      bookingOrderCB:
+      orderServiceCB:
         base-config: default
       menuReviewCB:
         base-config: default
@@ -143,5 +143,5 @@ management:
 
 logging:
   level:
-    com.booking.gateway: INFO
+    com.qro.gateway: INFO
     org.springframework.cloud.gateway: INFO

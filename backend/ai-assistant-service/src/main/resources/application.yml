@@ -94,5 +94,5 @@ management:
 
 logging:
   level:
-    com.booking.ai: INFO
+    com.qro.ai: INFO
     io.modelcontextprotocol: INFO

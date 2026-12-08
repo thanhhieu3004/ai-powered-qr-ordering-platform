@@ -63,9 +63,7 @@ curl -s -X POST http://localhost:8084/mcp \
 | Loại | Tên | Mô tả |
 |---|---|---|
 | Tool | `find_dish_rag` | Tìm món theo mô tả + lọc dị ứng |
-| Tool | `check_table_availability` | Bàn trống theo giờ/số khách |
-| Tool | `create_booking` | Đặt bàn |
+| Tool | `find_table_by_qr` | Tra cứu bàn theo mã QR |
 | Tool | `get_order_status` | Trạng thái đơn |
 | Resource | `menu://today` | Menu hôm nay (JSON) |
-| Resource | `policy://deposit` | Chính sách đặt cọc (Markdown) |
 | Prompt | `combo_recommendation` | Mẫu tư vấn combo |

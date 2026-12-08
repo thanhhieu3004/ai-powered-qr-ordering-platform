@@ -4,7 +4,7 @@
 -- Được chạy tự động bởi image postgres qua /docker-entrypoint-initdb.d.
 -- ============================================================
 
-CREATE DATABASE booking_order_db;
+CREATE DATABASE order_db;
 CREATE DATABASE menu_review_db;
 CREATE DATABASE payment_kitchen_db;
 

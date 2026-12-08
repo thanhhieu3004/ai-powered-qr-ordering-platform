@@ -169,7 +169,7 @@ function AiContent() {
               {messages.length === 0 && (
                 <div className="flex h-full flex-col items-center justify-center text-center text-slate-400">
                   <Sparkles className="mb-2 h-8 w-8" />
-                  <p className="text-sm">Hỏi AI: “Tìm món chay không cay”, “Đặt bàn 4 người 19h tối nay”.</p>
+                  <p className="text-sm">Hỏi AI: “Tìm món chay không cay”, “Món nào ít dị ứng hải sản?”.</p>
                 </div>
               )}
               {messages.map((m, i) => (

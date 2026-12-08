@@ -51,10 +51,10 @@ http.interceptors.response.use(
         : error.message);
     // 401 -> token hết hạn/không hợp lệ
     if (status === 401 && typeof window !== 'undefined') {
-      window.localStorage.removeItem('booking.access_token');
-      window.localStorage.removeItem('booking.refresh_token');
-      window.localStorage.removeItem('booking.expires_at');
-      window.localStorage.removeItem('booking.user');
+      window.localStorage.removeItem('qro.access_token');
+      window.localStorage.removeItem('qro.refresh_token');
+      window.localStorage.removeItem('qro.expires_at');
+      window.localStorage.removeItem('qro.user');
       if (!window.location.pathname.startsWith('/login')) {
         window.location.href = '/login';
       }

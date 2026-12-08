@@ -1,12 +1,12 @@
-# Booking-Order Microservices - Implementation Plan
+# AI-Powered QR Ordering Platform - Implementation Plan
 
 ## 🎯 Mục tiêu
-Xây dựng hệ thống **Đặt bàn + Đặt món online** với 5 services core, áp dụng đầy đủ các kĩ thuật nâng cao:
+Xây dựng hệ thống **Gọi món tại bàn bằng QR (QR Ordering)** với 5 services core, áp dụng đầy đủ các kĩ thuật nâng cao:
 - Redis Token Bucket Rate Limiting
 - Redisson Distributed Lock
 - State Machine (bàn + đơn)
 - Transactional Outbox
-- gRPC (Menu ↔ Booking-Order)
+- gRPC (Menu ↔ Order)
 - Lua Script Redis (atomic promo stock)
 - pgvector + RAG (AI search món)
 - MCP Server (Level 3) + MCP Client AI Assistant (Level 2)
@@ -18,7 +18,7 @@ Xây dựng hệ thống **Đặt bàn + Đặt món online** với 5 services c
 | Service | Port | Tech Stack Chính | Trách nhiệm |
 |---------|------|------------------|-------------|
 | **api-gateway** | 8087 | Spring Cloud Gateway, Resilience4j, Redis Rate Limiter, JWT Relay | Entry point, Auth, Rate Limit, Routing |
-| **booking-order-service** | 8081 | Spring Boot 3.4, Redisson, Spring Statemachine, Kafka, Outbox Pattern, gRPC Client | Core business: Booking, Order, Voucher, Table/Order State Machine |
+| **order-service** | 8081 | Spring Boot 3.4, Redisson, Spring Statemachine, Kafka, Outbox Pattern, gRPC Client | Core business: Table (QR), Order, Table/Order State Machine |
 | **menu-review-service** | 8082 | Spring Boot 3.4, gRPC Server, Redis + Lua, pgvector, Kafka, Spring AI (embedding) | Menu, Stock, Promo, Review, RAG Search |
 | **payment-kitchen-service** | 8083 | Spring Boot 3.4, Strategy Pattern, Idempotency, SSE/WebSocket, Kafka | Payment (VNPay/MoMo), KDS Realtime |
 | **mcp-server-service** | 8084 | spring-ai-starter-mcp-server-webmvc, OAuth2 Resource Server | MCP Tools/Resources/Prompts for AI |
@@ -32,21 +32,26 @@ Xây dựng hệ thống **Đặt bàn + Đặt món online** với 5 services c
 
 ### 0.1 Cấu trúc Mono-repo (Multi-module Maven)
 ```
-booking-order-microservices/
-├── pom.xml (parent)
+ai-powered-qr-ordering-platform/
+├── backend/                     # Maven multi-module (parent pom.xml)
+│   ├── pom.xml (parent)
+│   ├── shared/
+│   │   ├── shared-proto/         # Protobuf definitions
+│   │   └── shared-common/        # Common DTOs, exceptions, utils
+│   ├── eureka-server/
+│   ├── api-gateway/
+│   ├── order-service/
+│   ├── menu-review-service/
+│   ├── payment-kitchen-service/
+│   ├── mcp-server-service/
+│   └── ai-assistant-service/
+├── frontend/                    # Next.js 15
+├── infra/                       # Keycloak realm, PostgreSQL init, observability
+├── scripts/                     # e2e smoke test, perf, benchmarks
+├── docs/                        # plan, Postman collection, MCP config
 ├── docker-compose.yml
-├── docker-compose.override.yml.example
 ├── .gitignore
-├── README.md
-├── api-gateway/
-├── booking-order-service/
-├── menu-review-service/
-├── payment-kitchen-service/
-├── mcp-server-service/
-├── ai-assistant-service/
-└── shared/
-    ├── shared-proto/          # Protobuf definitions
-    └── shared-common/         # Common DTOs, exceptions, utils
+└── README.md
 ```
 
 ### 0.2 Parent POM (versions đã chốt theo cache local)
@@ -71,7 +76,7 @@ services:
 
   # Business Services
   api-gateway:
-  booking-order-service:
+  order-service:
   menu-review-service:
   payment-kitchen-service:
   mcp-server-service:
@@ -105,12 +110,12 @@ git commit -m "chore: init repo + infra + docker-compose"
 ### 0.5.1 Protobuf Definitions
 **shared/shared-proto/src/main/proto/**
 
-**menu.proto** (Menu gRPC - used by booking-order-service)
+**menu.proto** (Menu gRPC - used by order-service)
 ```protobuf
 syntax = "proto3";
-package com.booking.menu;
+package com.qro.menu;
 
-option java_package = "com.booking.menu.grpc";
+option java_package = "com.qro.menu.grpc";
 option java_multiple_files = true;
 
 service MenuService {
@@ -166,9 +171,9 @@ message RagSearchResponse {
 **common.proto** (Shared types)
 ```protobuf
 syntax = "proto3";
-package com.booking.common;
+package com.qro.common;
 
-option java_package = "com.booking.common.grpc";
+option java_package = "com.qro.common.grpc";
 option java_multiple_files = true;
 
 message Money {
@@ -191,7 +196,7 @@ message PageResponse {
 ```
 
 ### 0.5.2 Common Library
-**shared/shared-common/src/main/java/com/booking/common/**
+**shared/shared-common/src/main/java/com/qro/common/**
 
 ```
 dto/
@@ -208,26 +213,26 @@ util/
 annotation/
   Idempotent.java           # @Idempotent(key = "#header['Idempotency-Key']")
   RateLimited.java          # @RateLimited(key = "#userId", limit = 10, window = "1s")
-  AuditLog.java             # @AuditLog(action = "CREATE_BOOKING")
+  AuditLog.java             # @AuditLog(action = "CONFIRM_ORDER")
 ```
 
 ### 0.5.3 Build & Install
 ```bash
 cd shared/shared-proto && ./mvnw clean install -DskipTests
 cd shared/shared-common && ./mvnw clean install -DskipTests
-# → Install vào local maven repo: com.booking:shared-proto:1.0.0-SNAPSHOT, com.booking:shared-common:1.0.0-SNAPSHOT
+# → Install vào local maven repo: com.qro:shared-proto:1.0.0-SNAPSHOT, com.qro:shared-common:1.0.0-SNAPSHOT
 ```
 
 ### 0.5.4 Dependency trong các service
 ```xml
-<!-- booking-order-service, menu-review-service, mcp-server-service -->
+<!-- order-service, menu-review-service, mcp-server-service -->
 <dependency>
-  <groupId>com.booking</groupId>
+  <groupId>com.qro</groupId>
   <artifactId>shared-proto</artifactId>
   <version>1.0.0-SNAPSHOT</version>
 </dependency>
 <dependency>
-  <groupId>com.booking</groupId>
+  <groupId>com.qro</groupId>
   <artifactId>shared-common</artifactId>
   <version>1.0.0-SNAPSHOT</version>
 </dependency>
@@ -250,7 +255,7 @@ cd shared/shared-common && ./mvnw clean install -DskipTests
 ### 1.3 Redis Token Bucket Rate Limiter
 - Dependency: `spring-boot-starter-data-redis`, `resilience4j-ratelimiter`
 - Custom `RateLimiterGatewayFilterFactory` implements `TokenBucket` algorithm
-- Config per route: `/api/bookings/**` (10 req/s), `/api/orders/**` (20 req/s)
+- Config per route: `/api/tables/**` (10 req/s), `/api/orders/**` (20 req/s)
 - Key: `X-User-Id` (authenticated) hoặc IP (anonymous)
 
 ### 1.4 Circuit Breaker + Retry
@@ -259,43 +264,41 @@ cd shared/shared-common && ./mvnw clean install -DskipTests
 
 ### 1.5 Test & Commit
 ```bash
-# Test manual: curl -H "Authorization: Bearer <token>" http://localhost:8087/api/bookings
-git add api-gateway/
+# Test manual: curl -H "Authorization: Bearer <token>" http://localhost:8087/api/orders
+git add backend/api-gateway/
 git commit -m "feat(gateway): auth + rate limit + circuit breaker"
 ```
 
 ---
 
-## 📦 Phase 2: Booking-Order Service - Core Domain (Commit: `feat(booking-order): core domain + state machine`)
+## 📦 Phase 2: Order Service - Core Domain (Commit: `feat(order): core domain + state machine`)
 
 ### 2.1 Project Setup
-- Module `booking-order-service`
+- Module `order-service`
 - Dependencies: Web, JPA, Kafka, Redisson, Spring Statemachine, PostgreSQL, MapStruct, Lombok
 - Protobuf dependency (shared proto)
 
 ### 2.2 Database Schema (Flyway/Liquibase)
 ```sql
 -- Tables
-CREATE TABLE tables (id, restaurant_id, floor_id, number, capacity, status, version);
-CREATE TABLE bookings (id, table_id, customer_phone, customer_name, start_time, end_time, status, version, idempotency_key);
-CREATE TABLE orders (id, booking_id, table_id, status, total_amount, version);
+CREATE TABLE tables (id, restaurant_id, number, capacity, status, qr_code, version, created_at, updated_at, deleted_at);
+CREATE TABLE orders (id, table_id, status, total_amount, version);
 CREATE TABLE order_items (id, order_id, dish_id, dish_name, quantity, unit_price, note, status);
 -- Outbox
 CREATE TABLE outbox_events (id, aggregate_type, aggregate_id, event_type, payload, created_at, published_at);
 -- Indexes cho performance
-CREATE INDEX idx_bookings_table_time ON bookings(table_id, start_time, end_time);
-CREATE INDEX idx_orders_booking ON orders(booking_id);
+CREATE INDEX idx_orders_table ON orders(table_id);
 CREATE INDEX idx_outbox_unpublished ON outbox_events(published_at) WHERE published_at IS NULL;
 ```
 
 ### 2.3 State Machine: Table Status
 ```
-EMPTY → RESERVED → OCCUPIED → ORDERING → PAID → EMPTY
-  ↑                    ↓
-  └──── CANCELLED ────┘
+EMPTY → ORDERING → PAID → EMPTY
+  ↑         ↓
+  └─ CANCELLED ─┘
 ```
 - Spring Statemachine hoặc Custom Enum + Validation Service
-- Events: `RESERVE`, `CHECK_IN`, `START_ORDER`, `PAY`, `CANCEL`, `COMPLETE`
+- Events: `START_ORDER`, `PAY`, `CANCEL`, `COMPLETE`
 
 ### 2.4 State Machine: Order Status
 ```
@@ -322,7 +325,7 @@ public class TableLockService {
 }
 ```
 - TTL auto-release tránh deadlock
-- Lock scope: `RESERVE`, `CHECK_IN`, `CREATE_ORDER`
+- Lock scope: `CREATE_ORDER`, `ADD_ITEM`, `CONFIRM`, `PAY`
 
 ### 2.6 Transactional Outbox Pattern
 ```java
@@ -330,9 +333,9 @@ public class TableLockService {
 @Table(name = "outbox_events")
 public class OutboxEvent {
     @Id UUID id;
-    String aggregateType; // "BOOKING", "ORDER"
+    String aggregateType; // "TABLE", "ORDER"
     String aggregateId;
-    String eventType;     // "BookingCreated", "OrderConfirmed"
+    String eventType;     // "TableStatusChanged", "OrderConfirmed"
     String payload;       // JSON
     Instant createdAt;
     Instant publishedAt;  // null = chưa publish
@@ -367,25 +370,24 @@ public class OutboxPublisher {
 ### 2.7 Core APIs
 | Endpoint | Method | Mô tả |
 |----------|--------|-------|
-| `/api/tables/available` | GET | Tìm bàn trống theo thời gian, sức chứa |
-| `/api/bookings` | POST | Đặt bàn (idempotency-key header) |
-| `/api/bookings/{id}/checkin` | POST | Check-in bàn |
-| `/api/bookings/{id}/cancel` | POST | Hủy đặt bàn |
-| `/api/orders` | POST | Tạo đơn gọi món (gọi gRPC Menu check stock) |
+| `/api/tables` | GET | Danh sách bàn |
+| `/api/tables/by-qr/{qrCode}` | GET | Tra cứu bàn theo mã QR (khách quét QR) |
+| `/api/tables/{id}/qr` | GET | Ảnh QR của bàn (PNG để in) |
+| `/api/admin/tables` | GET/POST/PUT/DELETE | Quản trị bàn + sinh lại QR |
+| `/api/orders` | POST | Tạo đơn gọi món (gọi gRPC Menu check giá/tồn kho) |
 | `/api/orders/{id}/items` | POST | Thêm món vào đơn |
 | `/api/orders/{id}/confirm` | POST | Xác nhận đơn → publish Kafka |
-| `/api/orders/{id}/pay` | POST | Thanh toán (gọi Payment service) |
-| `/api/bookings/{id}/status` | GET | SSE stream trạng thái bàn/đơn realtime |
+| `/api/orders/{id}/prepare\|ready\|serve\|pay\|cancel` | POST | Chuyển trạng thái đơn |
+| `/api/tables/{id}/status` | GET | SSE stream trạng thái bàn/đơn realtime |
 
 ### 2.8 Kafka Events (Produce)
-- `booking.created` / `booking.checked_in` / `booking.cancelled`
-- `order.created` / `order.confirmed` / `order.paid` / `order.cancelled`
 - `table.status.changed`
+- `order.created` / `order.confirmed` / `order.status.changed` / `order.paid` / `order.cancelled`
 
 ### 2.9 Test & Commit
 ```bash
-git add booking-order-service/
-git commit -m "feat(booking-order): core domain + state machine + redisson lock + outbox"
+git add backend/order-service/
+git commit -m "feat(order): core domain + state machine + redisson lock + outbox"
 ```
 
 ---
@@ -412,7 +414,7 @@ CREATE INDEX ON dishes USING ivfflat (embedding vector_cosine_ops) WITH (lists =
 **shared/proto/menu.proto**
 ```protobuf
 syntax = "proto3";
-package com.booking.menu;
+package com.qro.menu;
 
 service MenuService {
   rpc CheckPriceAndStock(CheckRequest) returns (CheckResponse);
@@ -495,7 +497,7 @@ LIMIT 10;
 - Lấy review chưa có sentiment → gọi OpenAI/LOCAL LLM → update `sentiment` (POSITIVE/NEGATIVE/NEUTRAL) + `summary`
 
 ### 3.7 Kafka Events (Consume/Produce)
-- Consume: `booking.created` (chuẩn bị stock), `order.confirmed` (trừ stock thực)
+- Consume: `order.confirmed` (trừ tồn kho thực)
 - Produce: `dish.stock.changed`, `promo.stock.depleted`
 
 ### 3.8 REST APIs (Admin/Internal)
@@ -504,7 +506,7 @@ LIMIT 10;
 
 ### 3.9 Test & Commit
 ```bash
-git add menu-review-service/ shared/
+git add backend/menu-review-service/ backend/shared/
 git commit -m "feat(menu-review): grpc server + lua atomic promo + pgvector rag + ai review job"
 ```
 
@@ -575,7 +577,7 @@ public class KitchenEventConsumer {
 
 ### 4.5 Database Schema
 ```sql
-CREATE TABLE transactions (id, booking_id, order_id, amount, method, status, idempotency_key, gateway_ref, created_at);
+CREATE TABLE transactions (id, order_id, amount, method, status, idempotency_key, gateway_ref, created_at);
 CREATE TABLE invoices (id, transaction_id, customer_phone, items_json, total, tax, discount, status);
 CREATE TABLE kitchen_orders (id, order_id, kitchen_id, status, started_at, completed_at);
 CREATE TABLE kitchen_order_items (id, kitchen_order_id, dish_id, dish_name, quantity, status, note);
@@ -587,7 +589,7 @@ CREATE TABLE kitchen_order_items (id, kitchen_order_id, dish_id, dish_name, quan
 
 ### 4.7 Test & Commit
 ```bash
-git add payment-kitchen-service/
+git add backend/payment-kitchen-service/
 git commit -m "feat(payment-kitchen): payment strategy + idempotency + kds sse"
 ```
 
@@ -597,7 +599,7 @@ git commit -m "feat(payment-kitchen): payment strategy + idempotency + kds sse"
 
 ### 5.1 Project Setup
 - Module `mcp-server-service`
-- Dependencies: `spring-ai-starter-mcp-server-webmvc`, `spring-boot-starter-oauth2-resource-server`, Web, Kafka Client (để call booking-order), gRPC Client (để call menu-review)
+- Dependencies: `spring-ai-starter-mcp-server-webmvc`, `spring-boot-starter-oauth2-resource-server`, Web, Kafka Client (để call order-service), gRPC Client (để call menu-review)
 
 ### 5.2 OAuth2 Resource Server (Keycloak) - Client Credentials Flow
 - `spring.security.oauth2.resourceserver.jwt.issuer-uri`
@@ -610,8 +612,8 @@ git commit -m "feat(payment-kitchen): payment strategy + idempotency + kds sse"
 ```java
 @Service @RequiredArgsConstructor
 public class RestaurantMcpTools {
-    private final BookingOrderClient bookingClient; // Feign/gRPC
-    private final MenuReviewClient menuClient;      // gRPC
+    private final OrderClient orderClient;          // REST
+    private final MenuReviewClient menuClient;      // REST
     
     @McpTool(name = "find_dish_rag", description = "Tìm món ăn theo mô tả tự nhiên, lọc dị ứng")
     public List<DishDto> findDishRag(
@@ -619,27 +621,15 @@ public class RestaurantMcpTools {
         @McpToolParam(description = "Danh sách dị ứng cần tránh") List<String> allergies
     ) { return menuClient.ragSearch(query, allergies); }
     
-    @McpTool(name = "check_table_availability", description = "Kiểm tra bàn trống theo thời gian, số người")
-    public List<TableDto> checkAvailability(
-        @McpToolParam(description = "Thời gian bắt đầu (ISO)") String startTime,
-        @McpToolParam(description = "Thời gian kết thúc (ISO)") String endTime,
-        @McpToolParam(description = "Số khách") Integer partySize
-    ) { return bookingClient.findAvailable(startTime, endTime, partySize); }
-    
-    @McpTool(name = "create_booking", description = "Đặt bàn cho khách")
-    public BookingDto createBooking(
-        @McpToolParam(description = "Số điện thoại khách") String phone,
-        @McpToolParam(description = "Tên khách") String name,
-        @McpToolParam(description = "ID bàn") Long tableId,
-        @McpToolParam(description = "Thời gian bắt đầu") String startTime,
-        @McpToolParam(description = "Thời gian kết thúc") String endTime,
-        @McpToolParam(description = "Ghi chú") String note
-    ) { return bookingClient.createBooking(phone, name, tableId, startTime, endTime, note); }
+    @McpTool(name = "find_table_by_qr", description = "Tra cứu bàn theo mã QR (khách quét QR để gọi món)")
+    public TableDto findTableByQr(
+        @McpToolParam(description = "Mã QR của bàn (UUID)") String qrCode
+    ) { return orderClient.findTableByQr(qrCode); }
     
     @McpTool(name = "get_order_status", description = "Xem trạng thái đơn hàng")
     public OrderStatusDto getOrderStatus(
         @McpToolParam(description = "ID đơn hàng") String orderId
-    ) { return bookingClient.getOrderStatus(orderId); }
+    ) { return orderClient.getOrderStatus(orderId); }
 }
 ```
 
@@ -647,9 +637,6 @@ public class RestaurantMcpTools {
 ```java
 @McpResource(uri = "menu://today", name = "Menu hôm nay", mimeType = "application/json")
 public List<DishDto> todayMenu() { return menuClient.getTodayMenu(); }
-
-@McpResource(uri = "policy://deposit", name = "Chính sách đặt cọc", mimeType = "text/markdown")
-public String depositPolicy() { return policyService.getDepositPolicy(); }
 ```
 
 ### 5.5 MCP Prompts (@McpPrompt)
@@ -673,12 +660,12 @@ public PromptMessage comboRecommendation(
 - Spring AI MCP tự handle JSON-RPC 2.0 over HTTP
 
 ### 5.7 Test với Claude Desktop / Cursor
-- Config: `mcpServers.booking.url = "http://localhost:8084/mcp"`
+- Config: `mcpServers.restaurant-mcp.url = "http://localhost:8084/mcp"`
 - Test tool calls từ AI client
 
 ### 5.8 Test & Commit
 ```bash
-git add mcp-server-service/
+git add backend/mcp-server-service/
 git commit -m "feat(mcp-server): mcp tools/resources/prompts + oauth2"
 ```
 
@@ -697,7 +684,7 @@ spring:
     mcp:
       client:
         servers:
-          booking-mcp:
+          restaurant-mcp:
             url: http://mcp-server-service:8084/mcp
             transport: streamable-http
             auth:
@@ -764,7 +751,7 @@ eventSource.onerror = () => { eventSource.close(); };
 
 ### 6.7 Test & Commit
 ```bash
-git add ai-assistant-service/
+git add backend/ai-assistant-service/
 git commit -m "feat(ai-assistant): mcp client + redis chatmemory + sse streaming"
 ```
 
@@ -774,16 +761,16 @@ git commit -m "feat(ai-assistant): mcp client + redis chatmemory + sse streaming
 
 ### 7.1 End-to-End Flow Test
 ```
-1. Customer → AI Assistant: "Tôi muốn đặt bàn 4 người lúc 7pm tối nay, gợi ý combo hải sản"
-2. AI → MCP Tool: find_dish_rag("combo hải sản", []) → trả menu
-3. AI → MCP Tool: check_table_availability("19:00", "21:00", 4) → trả bàn trống
-4. AI → MCP Tool: create_booking(phone, name, tableId, ...) → confirm booking
-5. Customer → App: Gọi món qua UI
-6. App → Booking-Order: POST /orders + items (gRPC check stock + Lua promo)
+1. Customer → quét QR tại bàn → App tra bàn: GET /api/tables/by-qr/{qrCode}
+2. Customer → AI Assistant: "Gợi ý combo hải sản cho 4 người"
+3. AI → MCP Tool: find_dish_rag("combo hải sản", []) → trả menu
+4. Customer → App: Gọi món qua UI (POST /orders + items)
+5. App/Order → gRPC menu-review: check giá + tồn kho (Lua promo)
+6. Order Service → confirm đơn → Outbox → Kafka order.confirmed
 7. Kitchen → KDS SSE: Nhận order realtime
 8. Customer → Thanh toán VNPay/MoMo
 9. Payment → Callback → Kafka payment.success
-10. Booking-Order → Outbox → Kafka order.paid
+10. Order Service → Outbox → Kafka order.paid
 ```
 
 ### 7.2 Performance Test
@@ -823,10 +810,10 @@ git tag v1.0.0
 | 0 | Infra | `chore: init repo + infra` | Mono-repo, docker-compose, Keycloak realm |
 | **0.5** | **Shared** | `chore: shared protobuf + common` | **Protobuf (menu, common), Common DTOs/Exceptions/Utils** |
 | 1 | api-gateway | `feat(gateway): auth + rate limit` | JWT Relay, **Redis Token Bucket**, Circuit Breaker |
-| 2 | booking-order | `feat(booking-order): core domain` | **State Machine**, **Redisson Lock**, **Transactional Outbox (@Scheduled)**, APIs (no voucher) |
+| 2 | order-service | `feat(order): core domain` | **State Machine**, **Redisson Lock**, **Transactional Outbox (@Scheduled)**, APIs (no voucher) |
 | 3 | menu-review | `feat(menu-review): grpc + lua + pgvector` | **gRPC Server**, **Lua Atomic Promo**, **pgvector RAG (OpenAI 1536d)**, AI Review Job |
 | 4 | payment-kitchen | `feat(payment-kitchen): strategy + kds` | **Payment Strategy + Idempotency**, **KDS SSE/WebSocket** |
-| 5 | mcp-server | `feat(mcp-server): tools + resources` | 4 `@McpTool`, 2 `@McpResource`, 1 `@McpPrompt`, **OAuth2 Client Credentials** |
+| 5 | mcp-server | `feat(mcp-server): tools + resources` | 3 `@McpTool`, 1 `@McpResource`, 1 `@McpPrompt`, **OAuth2 Client Credentials** |
 | 6 | ai-assistant | `feat(ai-assistant): chat + memory + sse` | **MCP Client (Client Credentials)**, **Redis ChatMemory**, **SSE Streaming Flux** |
 | 7 | All | `test: integration + polish` | E2E tests, perf, observability, docs, **Outbox reliability test** |
 
@@ -866,7 +853,7 @@ docker compose up -d --build
 7. **Embedding**: **OpenAI text-embedding-3-small (1536 dimensions)** - cần `OPENAI_API_KEY` env var
 8. **MCP Auth**: **Client Credentials Flow** - Keycloak client `mcp-client` với Service Accounts
 9. **Outbox**: **@Scheduled poll 1s** - đơn giản, đủ demo; Phase 7 có thể nâng cấp Debezium CDC
-10. **Voucher**: **Đã bỏ** - tập trung core booking + ordering
+10. **Voucher**: **Đã bỏ** - tập trung core QR ordering
 
 ---
 

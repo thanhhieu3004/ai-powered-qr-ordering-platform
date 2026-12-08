@@ -11,8 +11,8 @@ spring:
         version: 1.0.0
         protocol: streamable
         instructions: >-
-          MCP server cho hệ thống đặt bàn + đặt món nhà hàng. Dùng các tool để tìm món,
-          kiểm tra bàn trống, đặt bàn và xem trạng thái đơn.
+          MCP server cho hệ thống gọi món tại bàn bằng QR của nhà hàng. Dùng các tool để
+          tìm món theo mô tả tự nhiên, tra cứu bàn theo mã QR và xem trạng thái đơn.
         capabilities:
           tool: true
           resource: true
@@ -38,8 +38,8 @@ eureka:
 
 # Service đích cho các tool MCP
 clients:
-  booking-order:
-    base-url: ${BOOKING_ORDER_URL:http://localhost:8081}
+  order:
+    base-url: ${ORDER_SERVICE_URL:http://localhost:8081}
   menu:
     base-url: ${MENU_REVIEW_URL:http://localhost:8082}
 
@@ -67,5 +67,5 @@ management:
 
 logging:
   level:
-    com.booking.mcp: INFO
+    com.qro.mcp: INFO
     io.modelcontextprotocol: INFO

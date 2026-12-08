@@ -16,7 +16,7 @@ export type PaymentMethod = 'VNPAY' | 'MOMO';
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 export type KitchenOrderStatus = 'NEW' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED';
 
-// ===== booking-order-service =====
+// ===== order-service =====
 export interface TableResponse {
   id: number;
   number: string;

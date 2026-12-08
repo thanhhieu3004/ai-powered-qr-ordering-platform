@@ -88,4 +88,4 @@ management:
 
 logging:
   level:
-    com.booking.payment: INFO
+    com.qro.payment: INFO

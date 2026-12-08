@@ -7,8 +7,8 @@ Tài liệu này ghi lại **số liệu before/after** của 2 kịch bản t�
 
 Hai test nằm ở:
 
-- `backend/api-gateway/src/test/java/com/booking/gateway/ratelimit/TokenBucketRateLimiterBenchmarkTest.java`
-- `backend/booking-order-service/src/test/java/com/booking/booking/outbox/OutboxKafkaBenchmarkTest.java`
+- `backend/api-gateway/src/test/java/com/qro/gateway/ratelimit/TokenBucketRateLimiterBenchmarkTest.java`
+- `backend/order-service/src/test/java/com/qro/order/outbox/OutboxKafkaBenchmarkTest.java`
 
 Cả hai gắn tag `benchmark` và tự ghi báo cáo Markdown vào `target/cv-evidence/` sau khi chạy.
 
@@ -21,7 +21,7 @@ cd backend
 mvn -pl api-gateway -am test -Dtest=TokenBucketRateLimiterBenchmarkTest -DfailIfNoTests=false
 
 # 2. Kafka outbox (không cần Docker - Embedded KRaft broker trong JVM)
-mvn -pl booking-order-service -am test -Dtest=OutboxKafkaBenchmarkTest -DfailIfNoTests=false '-Dsurefire.failIfNoSpecifiedTests=false'
+mvn -pl order-service -am test -Dtest=OutboxKafkaBenchmarkTest -DfailIfNoTests=false '-Dsurefire.failIfNoSpecifiedTests=false'
 ```
 
 Hoặc chạy tất cả:
@@ -33,7 +33,7 @@ powershell -File scripts/benchmarks/run-cv-benchmarks.ps1
 Báo cáo sinh ra tại:
 
 - `backend/api-gateway/target/cv-evidence/redis-rate-limiter-before-after.md`
-- `backend/booking-order-service/target/cv-evidence/kafka-outbox-before-after.md`
+- `backend/order-service/target/cv-evidence/kafka-outbox-before-after.md`
 
 > Số liệu phụ thuộc máy chạy và dao động giữa các lần chạy; hãy chạy lại và dùng báo cáo mới nhất khi ghi CV.
 
@@ -90,7 +90,7 @@ Báo cáo sinh ra tại:
 ## Bullet CV (tiếng Anh, copy-paste được)
 
 - *Implemented a **Redis + Lua token-bucket rate limiter** for the API gateway: cut downstream DB load by **90%** (300 → 30 DB hits) and raised throughput **~1.6x** under a 300-request, 24-concurrent burst, rejecting excess traffic instantly with HTTP 429.*
-- *Replaced synchronous inter-service HTTP calls with a **Transactional Outbox + Kafka** flow: booking latency dropped from **~44 ms to <1 ms (~48x)** and throughput rose from **22.9 to ~1100 req/s**, while bookings still succeed when the downstream service is down (at-least-once delivery, 40/40 events delivered).*
+- *Replaced synchronous inter-service HTTP calls with a **Transactional Outbox + Kafka** flow: order latency dropped from **~44 ms to <1 ms (~48x)** and throughput rose from **22.9 to ~1100 req/s**, while orders still succeed when the downstream service is down (at-least-once delivery, 40/40 events delivered).*
 
 ## Bullet CV (tiếng Việt)
 

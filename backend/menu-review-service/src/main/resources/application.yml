@@ -64,7 +64,7 @@ eureka:
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
 
-# gRPC server phục vụ booking-order-service
+# gRPC server phục vụ order-service
 menu:
   grpc:
     port: ${MENU_GRPC_PORT:9082}
@@ -93,4 +93,4 @@ management:
 
 logging:
   level:
-    com.booking.menu: INFO
+    com.qro.menu: INFO

@@ -1,0 +1,23 @@
+# Override khi chạy trong docker-compose (profile: docker)
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/order_db
+  kafka:
+    bootstrap-servers: kafka:9092
+  data:
+    redis:
+      host: redis
+      port: 6379
+
+app:
+  # URL công khai của frontend để tạo deep link QR
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:3000}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka:8761/eureka/
+
+menu:
+  grpc:
+    target: menu-review-service:9082

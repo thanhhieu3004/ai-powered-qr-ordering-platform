@@ -1,10 +1,10 @@
 'use client';
 
-const KEY = 'booking.tracked';
+const KEY = 'qro.tracked';
 
 export interface TrackedRef {
   id: string;
-  kind: 'order' | 'booking' | 'payment';
+  kind: 'order' | 'payment';
   label?: string;
   createdAt: string;
 }

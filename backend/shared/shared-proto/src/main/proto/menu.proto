@@ -1,14 +1,14 @@
 syntax = "proto3";
 
-package com.booking.menu;
+package com.qro.menu;
 
-option java_package = "com.booking.menu.grpc";
+option java_package = "com.qro.menu.grpc";
 option java_multiple_files = true;
 option java_outer_classname = "MenuServiceProto";
 
 // ============================================================
 // Menu gRPC Service
-// Được booking-order-service gọi để check giá + tồn kho siêu nhanh
+// Được order-service gọi để check giá + tồn kho siêu nhanh
 // (thay cho REST) khi tạo/cập nhật đơn.
 // ============================================================
 service MenuService {

@@ -36,7 +36,7 @@ DISH_ID=$(curl -s http://localhost:8082/api/dishes | jq -r '.data[0].id')
 
 ghz --insecure \
   --proto backend/shared/shared-proto/src/main/proto/menu.proto \
-  --call com.booking.menu.MenuService/GetDishDetail \
+  --call com.qro.menu.MenuService/GetDishDetail \
   -d "{\"dish_id\":\"$DISH_ID\"}" \
   -n 10000 -c 100 \
   localhost:9082
@@ -77,12 +77,12 @@ curl -s http://localhost:8083/actuator/metrics/jvm.memory.used | jq
 Unit test mô phỏng crash/publish lỗi:
 
 ```bash
-mvn -f backend/pom.xml -pl booking-order-service -Dtest=OutboxPublisherTest test
+mvn -f backend/pom.xml -pl order-service -Dtest=OutboxPublisherTest test
 ```
 
 Kiểm thử thủ công:
 
 1. Dừng Kafka (`docker compose stop kafka`).
-2. Tạo booking qua gateway → event nằm trong `outbox_events` với `published_at IS NULL`.
+2. Tạo order qua gateway → event nằm trong `outbox_events` với `published_at IS NULL`.
 3. Bật lại Kafka (`docker compose start kafka`).
 4. Trong < 2s publisher `@Scheduled(1s)` đẩy event và set `published_at`.

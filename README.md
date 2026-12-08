@@ -1,4 +1,4 @@
-# booking-order-microservices
+# ai-powered-qr-ordering-platform
 
 Hệ thống **gọi món tại bàn bằng QR** cho nhà hàng, xây dựng theo kiến trúc microservices với các kĩ thuật nâng cao:
 
@@ -6,7 +6,7 @@ Hệ thống **gọi món tại bàn bằng QR** cho nhà hàng, xây dựng the
 - **Redisson Distributed Lock** (khoá bàn khi gọi món)
 - **State Machine** cho trạng thái bàn & đơn
 - **Transactional Outbox** (đồng bộ event qua Kafka, không mất event)
-- **gRPC** giữa `booking-order-service` ↔ `menu-review-service`
+- **gRPC** giữa `order-service` ↔ `menu-review-service`
 - **Lua Script Redis** (trừ suất món khuyến mãi atomic)
 - **pgvector + RAG** (tìm món theo mô tả tự nhiên)
 - **MCP Server** (Level 3) + **AI Assistant / MCP Client** (Level 2) với SSE streaming
@@ -16,7 +16,7 @@ Hệ thống **gọi món tại bàn bằng QR** cho nhà hàng, xây dựng the
 ## Kiến trúc
 
 ```
-Client ──▶ API Gateway ──▶ booking-order-service ──(gRPC)──▶ menu-review-service
+Client ──▶ API Gateway ──▶ order-service ──(gRPC)──▶ menu-review-service
              (JWT,           (Table + QR, Order,               (Menu, Stock,
               Rate Limit,      State Machine,                   gRPC Server, Lua,
               Routing)         Redisson Lock, Outbox)          pgvector RAG)
@@ -37,8 +37,8 @@ Client ──▶ API Gateway ──▶ booking-order-service ──(gRPC)──�
 ## Cấu trúc repository
 
 ```
-booking-order-microservices/
-├── backend/     # Maven multi-module: api-gateway, booking-order, menu-review,
+ai-powered-qr-ordering-platform/
+├── backend/     # Maven multi-module: api-gateway, order-service, menu-review,
 │                # payment-kitchen, mcp-server, ai-assistant, eureka-server, shared
 ├── frontend/    # Next.js 15 + TypeScript + Tailwind (xem frontend/README.md)
 ├── infra/       # Keycloak realm, PostgreSQL init, observability
@@ -67,7 +67,7 @@ booking-order-microservices/
 |---|---:|---|
 | `eureka-server` | 8761 | Service discovery |
 | `api-gateway` | 8087 | Entry point, JWT, rate limit |
-| `booking-order-service` | 8081 | Core bàn + QR + ordering |
+| `order-service` | 8081 | Core bàn + QR + ordering |
 | `menu-review-service` | 8082 | Menu, stock, gRPC |
 | `payment-kitchen-service` | 8083 | Payment + KDS |
 | `mcp-server-service` | 8084 | MCP server cho AI |
@@ -77,7 +77,7 @@ booking-order-microservices/
 
 | Thành phần | Port host | Ghi chú |
 |---|---:|---|
-| PostgreSQL | 5432 | 1 instance, nhiều DB: `booking_order_db`, `menu_review_db`, `payment_kitchen_db` |
+| PostgreSQL | 5432 | 1 instance, nhiều DB: `order_db`, `menu_review_db`, `payment_kitchen_db` |
 | Redis | 6379 | Cache, lock, rate limit, chat memory |
 | Kafka | 29092 | Event bus (advertised `localhost:29092`) |
 | Keycloak | 8180 | Realm `restaurant-realm` |
@@ -103,7 +103,7 @@ Sau khi sửa code, chạy lại đúng lệnh trên — Docker tự build lại
 
 ```bash
 docker compose up -d --build                        # build lại tất cả
-docker compose up -d --build booking-order-service  # hoặc chỉ build lại service vừa sửa
+docker compose up -d --build order-service  # hoặc chỉ build lại service vừa sửa
 ```
 
 Endpoint kiểm tra:
@@ -145,7 +145,7 @@ Gọi thử qua gateway:
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8087/api/tables
 ```
 
-## Booking-Order Service (Phase 2)
+## Order Service (Phase 2)
 
 Core nghiệp vụ **bàn + QR gọi món** (`:8081`).
 
@@ -177,7 +177,7 @@ Core nghiệp vụ **bàn + QR gọi món** (`:8081`).
 Menu, tồn kho, khuyến mãi (`:8082` REST, `:9082` gRPC).
 
 **Kỹ thuật chính**
-- **gRPC server** (`MenuService`): check giá + tồn kho, batch check, dish detail và RAG search cho booking-order.
+- **gRPC server** (`MenuService`): check giá + tồn kho, batch check, dish detail và RAG search cho order-service.
 - **Lua script Redis** trừ suất khuyến mãi atomic (`promo:stock:{dishId}`) — không race condition.
 - **pgvector + RAG**: cột `embedding vector(1536)`, tìm món theo mô tả tự nhiên bằng cosine `<=>`. Chưa cấu hình OpenAI sẽ fallback tìm theo từ khoá.
 - **Kafka**: consume `order.confirmed` → trừ tồn kho và phát `dish.stock.changed` / `promo.stock.depleted`.
@@ -223,7 +223,7 @@ Thanh toán + Kitchen Display System (`:8083`).
 MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
 
 **Tools (3)**: `find_dish_rag`, `find_table_by_qr`, `get_order_status`.
-**Resources**: `menu://today`, `policy://deposit`. **Prompt**: `combo_recommendation`.
+**Resources**: `menu://today`. **Prompt**: `combo_recommendation`.
 
 **Bảo mật**: OAuth2 Resource Server (Keycloak), yêu cầu scope `mcp:read`/`mcp:write` cấp cho client `mcp-client` (xem `infra/keycloak/restaurant-realm.json`). Tắt cục bộ khi test bằng `MCP_SECURITY_ENABLED=false`.
 
@@ -232,7 +232,7 @@ MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
 ```json
 {
   "mcpServers": {
-    "booking": { "url": "http://localhost:8084/mcp", "transport": "streamable-http" }
+    "restaurant": { "url": "http://localhost:8084/mcp", "transport": "streamable-http" }
   }
 }
 ```
@@ -292,13 +292,13 @@ docker compose --profile observability up -d zipkin prometheus loki promtail gra
 | Thành phần | URL | Ghi chú |
 |---|---|---|
 | Prometheus | http://localhost:9090 | Scrape `/actuator/prometheus` của 6 service + eureka |
-| Grafana | http://localhost:3000 | `admin/admin`, dashboard **Booking-Order - Service Overview** |
+| Grafana | http://localhost:3000 | `admin/admin`, dashboard **AI-Powered QR Ordering - Service Overview** |
 | Zipkin | http://localhost:9411 | Trace liên service (Micrometer Tracing + Brave) |
 | Loki | http://localhost:3100 | Log aggregation; Promtail gom log container qua Docker socket |
-| Promtail | — | Chỉ chạy nội bộ, tự phát hiện container của compose project `booking-order` |
+| Promtail | — | Chỉ chạy nội bộ, tự phát hiện container của compose project `ai-powered-qr-ordering-platform` |
 
 Xem log theo service trong Grafana → **Explore** → datasource **Loki** → query
-`{service="booking-order-service"}` (label `service` lấy từ tên service compose).
+`{service="order-service"}` (label `service` lấy từ tên service compose).
 
 **E2E smoke test** (health → JWT → bàn/QR → order → gRPC confirm → KDS → payment → AI/MCP/SSE):
 
@@ -310,9 +310,9 @@ pwsh ./scripts/e2e-smoke.ps1
 
 - `scripts/perf/rate-limit.js` (k6): burst 1000 req/s vào gateway, kiểm tra 429 + header bucket.
 - `scripts/perf/README.md`: gRPC (`ghz`), Lua promo atomic (`redis-benchmark`), SSE 500 kết nối (`oha`).
-- `mvn -pl booking-order-service -Dtest=OutboxPublisherTest test`: mô phỏng Kafka lỗi, event không mất và được publish lại khi Kafka sống.
+- `mvn -f backend/pom.xml -pl order-service -Dtest=OutboxPublisherTest test`: mô phỏng Kafka lỗi, event không mất và được publish lại khi Kafka sống.
 
-**Bộ sưu tập Postman**: [`docs/postman/booking-order-microservices.postman_collection.json`](docs/postman/booking-order-microservices.postman_collection.json) — có sẵn test script tự lưu `token`, `tableId`, `qrCode`, `orderId`, `dishId`, `sessionId`.
+**Bộ sưu tập Postman**: [`docs/postman/ai-powered-qr-ordering-platform.postman_collection.json`](docs/postman/ai-powered-qr-ordering-platform.postman_collection.json) — có sẵn test script tự lưu `token`, `tableId`, `qrCode`, `orderId`, `dishId`, `sessionId`.
 
 ## Frontend (Web UI)
 
@@ -337,12 +337,12 @@ docker compose up -d --build
 - [x] **Phase 0** — Repo + Infra (docker-compose, Keycloak realm, Eureka)
 - [x] **Phase 0.5** — Shared module (protobuf + common)
 - [x] Phase 1 — API Gateway (JWT, Token Bucket rate limit, Circuit Breaker)
-- [x] Phase 2 — Booking-Order (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
+- [x] Phase 2 — Order Service (State Machine, Redisson Lock, Outbox, gRPC client, SSE)
 - [x] Phase 3 — Menu-Review (gRPC server, Lua promo, pgvector RAG)
 - [x] Phase 4 — Payment-Kitchen (Strategy, Idempotency, KDS SSE)
 - [x] Phase 5 — MCP Server (Tools/Resources/Prompts, OAuth2)
 - [x] Phase 6 — AI Assistant (MCP client, Redis ChatMemory, SSE streaming)
 - [x] Phase 7 — Integration test, observability (Prometheus/Grafana/Zipkin/Loki), Postman, docs
-- [x] **Phase 8** — Frontend (Next.js + TypeScript + Tailwind): menu/RAG, booking (SSE), order/payment, KDS (SSE), admin, AI chat (SSE)
+- [x] **Phase 8** — Frontend (Next.js + TypeScript + Tailwind): menu/RAG, order (SSE), payment, KDS (SSE), admin, AI chat (SSE)
 
-Xem plan chi tiết tại `.opencode/plan/booking-order-microservices.md`.
+Xem plan chi tiết tại [`docs/PLAN.md`](docs/PLAN.md).

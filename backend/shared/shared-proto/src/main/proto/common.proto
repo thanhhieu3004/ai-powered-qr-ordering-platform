@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package com.booking.common;
+package com.qro.common;
 
-option java_package = "com.booking.common.grpc";
+option java_package = "com.qro.common.grpc";
 option java_multiple_files = true;
 option java_outer_classname = "CommonProto";
 
