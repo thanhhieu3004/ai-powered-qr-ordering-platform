@@ -13,7 +13,7 @@ Lấy token trước khi test:
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/token \
   -d grant_type=password -d client_id=api-gateway \
-  -d username=customer -d password=customer | jq -r .access_token)
+  -d username=waiter -d password=waiter | jq -r .access_token)
 ```
 
 ## 1. Rate limit (Redis Token Bucket)

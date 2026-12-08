@@ -118,7 +118,6 @@ Endpoint kiểm tra:
 |---|---|---|
 | ADMIN | `admin` | `admin` |
 | WAITER | `waiter` | `waiter` |
-| CUSTOMER | `customer` | `customer` |
 
 Client service-to-service: `mcp-client` (client_credentials, secret `mcp-client-secret`, role `MCP_CLIENT`).
 
@@ -136,7 +135,7 @@ Lấy token để test:
 ```bash
 curl -s -X POST http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/token \
   -d grant_type=password -d client_id=api-gateway \
-  -d username=customer -d password=customer | jq -r .access_token
+  -d username=waiter -d password=waiter | jq -r .access_token
 ```
 
 Gọi thử qua gateway:
@@ -330,7 +329,7 @@ docker compose up -d --build
 - **Quản trị**: CRUD món / danh mục / combo, quản lý bàn & mã QR, sync embedding.
 - **Trợ lý AI**: chat streaming (SSE) + gọi trực tiếp MCP tool.
 
-Đăng nhập bằng tài khoản demo (`customer/customer`, `waiter/waiter`, `admin/admin`). Chi tiết ở [`frontend/README.md`](frontend/README.md).
+Đăng nhập bằng tài khoản demo (`waiter/waiter`, `admin/admin`). Chi tiết ở [`frontend/README.md`](frontend/README.md).
 
 ## Trạng thái triển khai
 

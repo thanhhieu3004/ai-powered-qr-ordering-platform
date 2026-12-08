@@ -24,8 +24,8 @@ param(
     [string]$Ai = "http://localhost:8085",
     [string]$Realm = "restaurant-realm",
     [string]$ClientId = "api-gateway",
-    [string]$Username = "customer",
-    [string]$Password = "customer",
+    [string]$Username = "waiter",
+    [string]$Password = "waiter",
     [int]$HealthTimeoutSeconds = 120
 )
 

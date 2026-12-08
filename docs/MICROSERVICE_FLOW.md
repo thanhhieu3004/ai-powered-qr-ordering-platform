@@ -195,7 +195,7 @@ Lấy token từ Keycloak (password grant, client `api-gateway`):
 ```bash
 curl -s -X POST http://localhost:8180/realms/restaurant-realm/protocol/openid-connect/token \
   -d grant_type=password -d client_id=api-gateway \
-  -d username=customer -d password=customer | jq -r .access_token
+  -d username=waiter -d password=waiter | jq -r .access_token
 ```
 
 Gọi qua gateway (kèm JWT):

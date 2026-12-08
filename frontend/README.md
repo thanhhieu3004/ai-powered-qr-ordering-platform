@@ -30,9 +30,10 @@ docker compose up -d --build
 
 | Vai trò | User / Pass | Quyền |
 |---|---|---|
-| Khách hàng | `customer` / `customer` | Menu, quét QR gọi món, AI |
-| Phục vụ | `waiter` / `waiter` | + Kitchen Display (KDS) |
+| Phục vụ | `waiter` / `waiter` | Menu, quét QR gọi món, AI, Kitchen Display (KDS) |
 | Quản trị | `admin` / `admin` | + Trang Quản trị |
+
+Khách quét QR tại bàn dùng luồng công khai, không cần đăng nhập.
 
 Đăng nhập dùng **OAuth2 password grant** trực tiếp từ Keycloak, sau đó gửi `Authorization: Bearer <token>` tới gateway.
 

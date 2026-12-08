@@ -86,15 +86,15 @@ services:
 ### 0.4 Keycloak Realm Setup (Import JSON)
 - Realm: `restaurant-realm`
 - Clients: `api-gateway`, `mcp-server-service`, `ai-assistant-service`, **`mcp-client` (confidential, service accounts enabled)**
-- Roles: `ADMIN`, `WAITER`, `CUSTOMER`, **`mcp:read`, `mcp:write`**
-- Users: `admin/admin`, `waiter/waiter`, `customer/customer`
+- Roles: `ADMIN`, `WAITER`, **`mcp:read`, `mcp:write`**
+- Users: `admin/admin`, `waiter/waiter`
 - **Client `mcp-client`: Service Accounts ON, Client Authentication ON, Standard Flow OFF, Direct Access Grants OFF**
 
 ### 0.4 Keycloak Realm Setup (Import JSON)
 - Realm: `restaurant-realm`
 - Clients: `api-gateway`, `mcp-server-service`, `ai-assistant-service`
-- Roles: `ADMIN`, `WAITER`, `CUSTOMER`
-- Users: `admin/admin`, `waiter/waiter`, `customer/customer`
+- Roles: `ADMIN`, `WAITER`
+- Users: `admin/admin`, `waiter/waiter`
 
 ### 0.5 Git Init + First Commit
 ```bash
@@ -761,14 +761,14 @@ git commit -m "feat(ai-assistant): mcp client + redis chatmemory + sse streaming
 
 ### 7.1 End-to-End Flow Test
 ```
-1. Customer → quét QR tại bàn → App tra bàn: GET /api/tables/by-qr/{qrCode}
-2. Customer → AI Assistant: "Gợi ý combo hải sản cho 4 người"
+1. Khách → quét QR tại bàn → App tra bàn: GET /api/tables/by-qr/{qrCode}
+2. Khách → AI Assistant: "Gợi ý combo hải sản cho 4 người"
 3. AI → MCP Tool: find_dish_rag("combo hải sản", []) → trả menu
-4. Customer → App: Gọi món qua UI (POST /orders + items)
+4. Khách → App: Gọi món qua UI (POST /orders + items)
 5. App/Order → gRPC menu-review: check giá + tồn kho (Lua promo)
 6. Order Service → confirm đơn → Outbox → Kafka order.confirmed
 7. Kitchen → KDS SSE: Nhận order realtime
-8. Customer → Thanh toán VNPay/MoMo
+8. Khách → Thanh toán VNPay/MoMo
 9. Payment → Callback → Kafka payment.success
 10. Order Service → Outbox → Kafka order.paid
 ```
