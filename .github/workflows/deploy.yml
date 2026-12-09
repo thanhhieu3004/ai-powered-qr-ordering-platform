@@ -166,14 +166,35 @@ jobs:
           rsync -az -e "$RSH" docker-compose.prod.yml \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/docker-compose.prod.yml"
 
-      - name: Run deploy script
+      - name: Run deploy script (chạy nền + poll trạng thái)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
+          TAG: ${{ github.sha }}
         run: |
-          ssh -i ~/.ssh/deploy_key -p "${{ secrets.VPS_PORT || 22 }}" \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            "cd /opt/qro-platform && \
-             DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}' \
-             DOCKERHUB_TOKEN='${{ secrets.DOCKERHUB_TOKEN }}' \
-             bash deploy/scripts/deploy.sh '${{ github.sha }}'"
+          SSH="ssh -n -i $HOME/.ssh/deploy_key -p $VPS_PORT -o BatchMode=yes -o ConnectTimeout=20 $VPS_USER@$VPS_HOST"
+
+          # Chạy nền: tránh SSH treo khi docker compose để lại tiến trình con giữ pipe.
+          $SSH "cd /opt/qro-platform && rm -f .last_deploy_status && \
+                setsid nohup env DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}' \
+                DOCKERHUB_TOKEN='${{ secrets.DOCKERHUB_TOKEN }}' \
+                bash deploy/scripts/deploy.sh '$TAG' > deploy-run.log 2>&1 < /dev/null & echo DEPLOY_STARTED"
+
+          # Poll tối đa 15 phút
+          for i in $(seq 1 45); do
+            sleep 20
+            STATUS=$($SSH "cat /opt/qro-platform/.last_deploy_status 2>/dev/null || echo PENDING" 2>/dev/null || echo UNREACHABLE)
+            echo "check $i -> $STATUS"
+            case "$STATUS" in
+              SUCCESS*) exit 0 ;;
+              FAILED*)  echo "--- 80 dòng log cuối ---"; $SSH "tail -n 80 /opt/qro-platform/deploy-run.log" || true; exit 1 ;;
+            esac
+          done
+
+          echo "Timeout chờ deploy (15 phút)" >&2
+          $SSH "tail -n 60 /opt/qro-platform/deploy-run.log" || true
+          exit 1
 
       - name: Smoke test public URL
         run: |

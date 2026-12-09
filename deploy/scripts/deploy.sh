@@ -28,6 +28,11 @@ COMPOSE=(docker compose --env-file .env -f docker-compose.prod.yml)
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31m!! %s\033[0m\n' "$*" >&2; }
 
+# Ghi trang thai de CI poll (xem .github/workflows/deploy.yml)
+set_status() { printf '%s %s\n' "$1" "$TAG" > "$APP_DIR/.last_deploy_status"; }
+
+set_status RUNNING
+
 # ---------- Docker Hub login (nếu workflow truyền credentials) ----------
 if [[ -n "${DOCKERHUB_USERNAME:-}" && -n "${DOCKERHUB_TOKEN:-}" ]]; then
   log "docker login as $DOCKERHUB_USERNAME"
@@ -45,6 +50,7 @@ export IMAGE_TAG="$TAG"
 log "Pulling images"
 if ! "${COMPOSE[@]}" pull; then
   fail "Pull thất bại. Không thay đổi gì trên hệ thống."
+  set_status FAILED_PULL
   exit 1
 fi
 
@@ -68,6 +74,7 @@ if [[ $UP_RC -ne 0 ]]; then
     IMAGE_TAG="$PREV_TAG" "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT" || true
     "${COMPOSE[@]}" ps || true
   fi
+  set_status FAILED_UNHEALTHY
   exit 1
 fi
 
@@ -89,3 +96,4 @@ fi
 
 log "Deploy xong: $TAG"
 "${COMPOSE[@]}" ps
+set_status SUCCESS
