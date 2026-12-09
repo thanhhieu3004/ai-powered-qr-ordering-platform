@@ -151,19 +151,22 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "${{ secrets.VPS_PORT || 22 }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+          # ssh-keyscan co the tra exit 1 (vd server OpenSSH moi) du van lay duoc key
+          # -> khong de step fail vi viec nay.
+          ssh-keyscan -p "${{ secrets.VPS_PORT || 22 }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          echo "known_hosts lines: $(wc -l < ~/.ssh/known_hosts)"
 
       - name: Sync deploy files lên VPS
         run: |
           PORT="${{ secrets.VPS_PORT || 22 }}"
-          RSH="ssh -i $HOME/.ssh/deploy_key -p $PORT"
-          rsync -az --delete -e "$RSH" \
+          RSSh="ssh -i $HOME/.ssh/deploy_key -p $PORT -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+          rsync -az --delete -e "$RSSh" \
             --exclude '.env' \
             deploy/ \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/deploy/"
-          rsync -az --delete -e "$RSH" infra/ \
+          rsync -az --delete -e "$RSSh" infra/ \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/infra/"
-          rsync -az -e "$RSH" docker-compose.prod.yml \
+          rsync -az -e "$RSSh" docker-compose.prod.yml \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/docker-compose.prod.yml"
 
       - name: Run deploy script (chạy nền + poll trạng thái)
@@ -173,7 +176,7 @@ jobs:
           VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
           TAG: ${{ github.sha }}
         run: |
-          SSH="ssh -n -i $HOME/.ssh/deploy_key -p $VPS_PORT -o BatchMode=yes -o ConnectTimeout=20 $VPS_USER@$VPS_HOST"
+          SSH="ssh -n -i $HOME/.ssh/deploy_key -p $VPS_PORT -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 $VPS_USER@$VPS_HOST"
 
           # Chạy nền: tránh SSH treo khi docker compose để lại tiến trình con giữ pipe.
           $SSH "cd /opt/qro-platform && rm -f .last_deploy_status && \
