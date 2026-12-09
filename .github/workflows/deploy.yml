@@ -1,0 +1,191 @@
+name: Deploy (production)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "infra/**"
+      - "deploy/**"
+      - "docker-compose*.yml"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/qro-platform
+  PUBLIC_BASE_URL: https://hieudagiacngo.codes
+  PUBLIC_KEYCLOAK_URL: https://hieudagiacngo.codes/auth
+
+jobs:
+  # ==========================================================
+  # 1) TEST
+  # ==========================================================
+  test-backend:
+    name: Test backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Maven test
+        working-directory: backend
+        run: mvn -B -ntp test
+
+  test-frontend:
+    name: Test frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+      - name: Typecheck
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+  # ==========================================================
+  # 2) BUILD & PUSH (matrix 8 image, buildx cache trên registry)
+  # ==========================================================
+  build:
+    name: Build ${{ matrix.name }}
+    needs: [test-backend, test-frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: eureka
+            context: ./backend/eureka-server
+            dockerfile: ./backend/eureka-server/Dockerfile
+          - name: api-gateway
+            context: ./backend
+            dockerfile: ./backend/api-gateway/Dockerfile
+          - name: order-service
+            context: ./backend
+            dockerfile: ./backend/order-service/Dockerfile
+          - name: menu-review-service
+            context: ./backend
+            dockerfile: ./backend/menu-review-service/Dockerfile
+          - name: payment-kitchen-service
+            context: ./backend
+            dockerfile: ./backend/payment-kitchen-service/Dockerfile
+          - name: mcp-server-service
+            context: ./backend
+            dockerfile: ./backend/mcp-server-service/Dockerfile
+          - name: ai-assistant-service
+            context: ./backend
+            dockerfile: ./backend/ai-assistant-service/Dockerfile
+          - name: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          # Frontend cần NEXT_PUBLIC_* lúc build; service khác bỏ qua arg này.
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=${{ env.PUBLIC_BASE_URL }}
+            NEXT_PUBLIC_KEYCLOAK_URL=${{ env.PUBLIC_KEYCLOAK_URL }}
+            NEXT_PUBLIC_KEYCLOAK_REALM=restaurant-realm
+            NEXT_PUBLIC_KEYCLOAK_CLIENT_ID=api-gateway
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ matrix.name }}-${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:${{ matrix.name }}-latest
+          cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:${{ matrix.name }}-buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE_NAME }}:${{ matrix.name }}-buildcache,mode=max
+
+  # ==========================================================
+  # 3) DEPLOY LÊN VPS
+  # ==========================================================
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://hieudagiacngo.codes
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.VPS_PORT || 22 }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Sync deploy files lên VPS
+        run: |
+          PORT="${{ secrets.VPS_PORT || 22 }}"
+          RSH="ssh -i $HOME/.ssh/deploy_key -p $PORT"
+          rsync -az --delete -e "$RSH" \
+            --exclude '.env' \
+            deploy/ \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/deploy/"
+          rsync -az --delete -e "$RSH" infra/ \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/infra/"
+          rsync -az -e "$RSH" docker-compose.prod.yml \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/docker-compose.prod.yml"
+
+      - name: Run deploy script
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${{ secrets.VPS_PORT || 22 }}" \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "cd /opt/qro-platform && \
+             DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}' \
+             DOCKERHUB_TOKEN='${{ secrets.DOCKERHUB_TOKEN }}' \
+             bash deploy/scripts/deploy.sh '${{ github.sha }}'"
+
+      - name: Smoke test public URL
+        run: |
+          echo "Chờ app khởi động lại..."
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://hieudagiacngo.codes/ || true)
+            api=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://hieudagiacngo.codes/api/dishes || true)
+            echo "attempt $i -> web:$code api:$api"
+            if [ "$code" = "200" ] && [ "$api" != "000" ] && [ "$api" != "502" ] && [ "$api" != "503" ]; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Smoke test thất bại" >&2
+          exit 1

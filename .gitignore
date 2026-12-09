@@ -28,9 +28,12 @@ Thumbs.db
 
 # ---- Env / secrets ----
 .env
+.env.prod
+.env.*.local
 *.local
 application-local.yml
 application-local.properties
+.vps-config.json
 
 # ---- Docker volumes ----
 .data/

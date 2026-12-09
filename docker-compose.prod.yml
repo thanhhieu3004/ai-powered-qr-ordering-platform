@@ -1,0 +1,434 @@
+# ============================================================
+# AI-Powered QR Ordering Platform - PRODUCTION stack (VPS)
+#
+#   docker compose --env-file .env -f docker-compose.prod.yml up -d
+#
+# Khác bản dev:
+#  - Chỉ PULL image từ Docker Hub (không build trên VPS).
+#  - Mọi port chỉ bind 127.0.0.1; Nginx trên host làm reverse proxy.
+#  - Có mem_limit + CPU limit để vừa 8GB RAM.
+#  - restart: unless-stopped + log rotation.
+# ============================================================
+name: qro-platform
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-java: &default-java
+  JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms96m -Xmx320m -XX:MaxMetaspaceSize=192m}
+  ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+  TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.1}
+  TZ: Asia/Ho_Chi_Minh
+
+services:
+
+  # ----------------------------------------------------------
+  # INFRA
+  # ----------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    networks: [app-network]
+    mem_limit: 768m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis-data:/data
+    networks: [app-network]
+    mem_limit: 256m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: kafka
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 72
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks: [app-network]
+    mem_limit: 1024m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: keycloak
+    restart: unless-stopped
+    command:
+      - start
+      - --health-enabled=true
+      - --metrics-enabled=false
+      - --import-realm
+      - --features-disabled=organization
+      - --http-enabled=true
+      - --http-relative-path=/auth
+      - --proxy-headers=xforwarded
+      - --hostname=${KEYCLOAK_PUBLIC_URL:?KEYCLOAK_PUBLIC_URL is required}
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required}
+      JAVA_OPTS_APPEND: "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=192m"
+      KC_DB: dev-file
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+      - keycloak-data:/opt/keycloak/data
+    ports:
+      - "127.0.0.1:8180:8080"
+    networks: [app-network]
+    mem_limit: 1024m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000; echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; cat <&3 | grep -q '200 OK' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  # ----------------------------------------------------------
+  # SERVICE DISCOVERY
+  # ----------------------------------------------------------
+  eureka:
+    image: ${DOCKERHUB_USER}/qro-platform:eureka-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: eureka
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      EUREKA_INSTANCE_HOSTNAME: eureka
+    networks: [app-network]
+    mem_limit: 448m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  # ----------------------------------------------------------
+  # BUSINESS SERVICES
+  # ----------------------------------------------------------
+  api-gateway:
+    image: ${DOCKERHUB_USER}/qro-platform:api-gateway-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: api-gateway
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_MAX_HTTP_REQUEST_HEADER_SIZE: ${MAX_HEADER_SIZE:-65536}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/certs
+      GATEWAY_RATE_LIMIT_ENABLED: ${GATEWAY_RATE_LIMIT_ENABLED:-true}
+    ports:
+      - "127.0.0.1:8087:8087"
+    depends_on:
+      redis: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 640m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8087/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  order-service:
+    image: ${DOCKERHUB_USER}/qro-platform:order-service-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: order-service
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:?APP_PUBLIC_BASE_URL is required}
+      APP_SEED_TABLES: ${APP_SEED_TABLES:-true}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 640m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
+  menu-review-service:
+    image: ${DOCKERHUB_USER}/qro-platform:menu-review-service-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: menu-review-service
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      SPRING_AI_EMBEDDING: ${SPRING_AI_EMBEDDING:-none}
+      SPRING_AI_CHAT: ${SPRING_AI_CHAT:-none}
+      APP_SEED_MENU: ${APP_SEED_MENU:-true}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 640m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
+  payment-kitchen-service:
+    image: ${DOCKERHUB_USER}/qro-platform:payment-kitchen-service-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: payment-kitchen-service
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      KITCHEN_DEFAULT_ID: ${KITCHEN_DEFAULT_ID:-KITCHEN-1}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-DEMO01}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-demo-vnpay-secret}
+      VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-MOMO_DEMO}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-demo-access-key}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-demo-secret-key}
+      MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
+      MOMO_RETURN_URL: ${MOMO_RETURN_URL:-}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 640m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8083/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
+  mcp-server-service:
+    image: ${DOCKERHUB_USER}/qro-platform:mcp-server-service-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: mcp-server-service
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      SPRING_PROFILES_ACTIVE: docker
+      MCP_SECURITY_ENABLED: ${MCP_AUTH_ENABLED:-true}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/certs
+      MENU_REVIEW_URL: http://menu-review-service:8082
+    depends_on:
+      keycloak: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 576m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8084/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  ai-assistant-service:
+    image: ${DOCKERHUB_USER}/qro-platform:ai-assistant-service-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: ai-assistant-service
+    restart: unless-stopped
+    environment:
+      <<: *default-java
+      SPRING_PROFILES_ACTIVE: docker
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      OPENAI_TEMPERATURE: ${OPENAI_TEMPERATURE:-0.7}
+      SPRING_AI_CHAT: ${SPRING_AI_CHAT:-none}
+      AI_MODE: ${AI_MODE:-auto}
+      AI_MEMORY_MAX_MESSAGES: ${AI_MEMORY_MAX_MESSAGES:-50}
+      AI_MEMORY_TTL: ${AI_MEMORY_TTL:-24h}
+      MCP_AUTH_ENABLED: ${MCP_AUTH_ENABLED:-true}
+      MCP_CLIENT_ID: ${MCP_CLIENT_ID:-mcp-client}
+      MCP_CLIENT_SECRET: ${MCP_CLIENT_SECRET:-mcp-client-secret}
+      MCP_CLIENT_SCOPE: ${MCP_CLIENT_SCOPE:-mcp:read mcp:write}
+      MCP_CLIENT_ENABLED: ${MCP_CLIENT_ENABLED:-true}
+      MCP_SERVER_URL: http://mcp-server-service:8084
+      MCP_INITIALIZE_ON_STARTUP: ${MCP_INITIALIZE_ON_STARTUP:-false}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/token
+      SERVER_MAX_HTTP_REQUEST_HEADER_SIZE: ${MAX_HEADER_SIZE:-65536}
+    depends_on:
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+      mcp-server-service: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 640m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8085/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
+  # ----------------------------------------------------------
+  # FRONTEND (Next.js 15) - NEXT_PUBLIC_* đã bake lúc build trên CI
+  # ----------------------------------------------------------
+  frontend:
+    image: ${DOCKERHUB_USER}/qro-platform:frontend-${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api-gateway: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    networks: [app-network]
+    mem_limit: 384m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  # ----------------------------------------------------------
+  # OBSERVABILITY (optional: --profile observability)
+  # 8GB RAM -> mặc định TẮT. Bật khi cần debug.
+  # ----------------------------------------------------------
+  zipkin:
+    image: openzipkin/zipkin:3
+    container_name: zipkin
+    restart: unless-stopped
+    profiles: ["observability"]
+    networks: [app-network]
+    mem_limit: 384m
+    logging: *default-logging
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: prometheus
+    restart: unless-stopped
+    profiles: ["observability"]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks: [app-network]
+    mem_limit: 384m
+    logging: *default-logging
+
+  loki:
+    image: grafana/loki:3.1.0
+    container_name: loki
+    restart: unless-stopped
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/loki-config.yml"]
+    volumes:
+      - ./infra/observability/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    networks: [app-network]
+    mem_limit: 384m
+    logging: *default-logging
+
+  grafana:
+    image: grafana/grafana:11.5.1
+    container_name: grafana
+    restart: unless-stopped
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_PUBLIC_URL:-http://localhost:3000/grafana}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      prometheus: { condition: service_healthy }
+      loki: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3001:3000"
+    networks: [app-network]
+    mem_limit: 448m
+    logging: *default-logging
+
+volumes:
+  postgres-data:
+  redis-data:
+  kafka-data:
+  keycloak-data:
+  grafana-data:
+  loki-data:
+
+networks:
+  app-network:
+    driver: bridge
