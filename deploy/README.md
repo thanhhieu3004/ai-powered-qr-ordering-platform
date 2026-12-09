@@ -77,3 +77,29 @@ sudo DOMAIN=qr.hieudagiacngo.codes EMAIL=thanhhieunguyen3004@gmail.com \
   `docker compose --profile observability ... up -d`
 - `TRACING_SAMPLING_PROBABILITY=0.1` để giảm tải Zipkin.
 - Nên nâng EBS từ 28GB → 50GB nếu build/pull nhiều image.
+
+## Troubleshooting
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
+|---|---|---|
+| `ssh: connect to host *** port ***: Connection timed out` | Secret `VPS_HOST` trỏ IP cũ (sau khi đổi Elastic IP) | Đặt `VPS_HOST=qr.hieudagiacngo.codes` (DNS only) để không phải sửa lại mỗi lần đổi IP |
+| Job deploy treo mãi không kết thúc | SSH session bị "đen" (IP bị thu hồi / network drop) | Đã xử lý: deploy chạy nền + poll `.last_deploy_status`, timeout 15 phút |
+| `Sync deploy files` fail ngay | Thiếu `rsync` hoặc `ssh-keyscan` exit != 0 | Đã xử lý: dùng `tar` qua SSH + `|| true` cho keyscan |
+| Keycloak "unhealthy" nhưng đã chạy | Health endpoint nằm dưới relative path | Dùng `/auth/health/ready` (port 9000) |
+| Service Spring AI crash: `OpenAI API key must be set` | Spring AI auto-config đòi key khác rỗng | Set `OPENAI_API_KEY` (kể cả giá trị giả) hoặc tắt model |
+| `/api/ai/**` trả 503, log gateway `No servers available` | Eureka chưa refresh sau khi service restart | Chờ ~30s (registry refresh interval) |
+| Login 401 dù token hợp lệ | JWKS URI thiếu `/auth` | Set `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI` có `/auth` |
+
+## Đổi mật khẩu tài khoản app (Keycloak realm `restaurant-realm`)
+
+```bash
+cd /opt/qro-platform
+docker exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080/auth --realm master --user admin \
+  --password "$(grep '^KEYCLOAK_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+docker exec keycloak /opt/keycloak/bin/kcadm.sh set-password \
+  -r restaurant-realm --username admin --new-password 'MatKhauMoi123'
+```
+
+> Nếu xoá volume `qro-platform_keycloak-data`, realm import lại với mật khẩu demo trong
+> `infra/keycloak/restaurant-realm.json` → phải chạy lại bước trên.
