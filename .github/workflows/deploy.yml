@@ -148,26 +148,34 @@ jobs:
 
       - name: Set up SSH
         run: |
+          set -euo pipefail
           mkdir -p ~/.ssh
-          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          # tr -d '\r': phòng trường hợp key được paste từ Windows (CRLF)
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+          echo "--- kiem tra private key ---"
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null && echo "PRIVATE_KEY_OK"
           # ssh-keyscan co the tra exit 1 (vd server OpenSSH moi) du van lay duoc key
           # -> khong de step fail vi viec nay.
           ssh-keyscan -p "${{ secrets.VPS_PORT || 22 }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
           echo "known_hosts lines: $(wc -l < ~/.ssh/known_hosts)"
 
       - name: Sync deploy files lên VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
         run: |
-          PORT="${{ secrets.VPS_PORT || 22 }}"
-          RSSh="ssh -i $HOME/.ssh/deploy_key -p $PORT -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-          rsync -az --delete -e "$RSSh" \
-            --exclude '.env' \
-            deploy/ \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/deploy/"
-          rsync -az --delete -e "$RSSh" infra/ \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/infra/"
-          rsync -az -e "$RSSh" docker-compose.prod.yml \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/qro-platform/docker-compose.prod.yml"
+          set -euo pipefail
+          set -x
+          SSH="ssh -i $HOME/.ssh/deploy_key -p $VPS_PORT -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 $VPS_USER@$VPS_HOST"
+          # Dùng tar qua SSH thay vì rsync: chỉ cần ssh + tar, ít phụ thuộc/ít lỗi hơn.
+          echo "--- kiem tra ket noi ---"
+          $SSH "echo REMOTE_OK; hostname; ls -d /opt/qro-platform"
+          echo "--- dong bo file ---"
+          tar czf - deploy infra docker-compose.prod.yml \
+            | $SSH "mkdir -p /opt/qro-platform && tar xzf - -C /opt/qro-platform && ls -la /opt/qro-platform && echo SYNC_OK"
+          set +x
 
       - name: Run deploy script (chạy nền + poll trạng thái)
         env:
