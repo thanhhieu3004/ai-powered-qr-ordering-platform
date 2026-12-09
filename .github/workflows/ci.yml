@@ -34,7 +34,7 @@ jobs:
 
       - name: Build & test
         working-directory: backend
-        run: mvn -B -ntp -Dstyle.color=always test
+        run: mvn -B -ntp test
 
       - name: Upload surefire reports
         if: always()
@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: ignore
 
   frontend:
-    name: Frontend (lint + build)
+    name: Frontend (typecheck + build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -71,8 +71,8 @@ jobs:
         working-directory: frontend
         env:
           NEXT_TELEMETRY_DISABLED: "1"
-          NEXT_PUBLIC_API_BASE_URL: https://hieudagiacngo.codes
-          NEXT_PUBLIC_KEYCLOAK_URL: https://hieudagiacngo.codes/auth
+          NEXT_PUBLIC_API_BASE_URL: https://qr.hieudagiacngo.codes
+          NEXT_PUBLIC_KEYCLOAK_URL: https://qr.hieudagiacngo.codes/auth
           NEXT_PUBLIC_KEYCLOAK_REALM: restaurant-realm
           NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: api-gateway
         run: npm run build

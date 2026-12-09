@@ -20,7 +20,7 @@ VPS /opt/qro-platform
    └─ /.env  (secrets, KHÔNG commit)
 ```
 
-## Cấu trúc thư mục local
+## Cấu trúc thư mục
 
 | File | Mô tả |
 |------|-------|
@@ -64,11 +64,11 @@ IMAGE_TAG=<tag-cu> docker compose --env-file .env -f docker-compose.prod.yml up 
 ## Bật HTTPS
 
 ```bash
-sudo DOMAIN=hieudagiacngo.codes EMAIL=thanhhieunguyen3004@gmail.com \
+sudo DOMAIN=qr.hieudagiacngo.codes EMAIL=thanhhieunguyen3004@gmail.com \
   bash /opt/qro-platform/deploy/scripts/enable-https.sh
 ```
 
-Điều kiện: DNS `A @` và `A www` đã trỏ về IP VPS, port 80 mở.
+Điều kiện: DNS `A qr` đã trỏ về IP VPS, port 80 mở.
 
 ## Ghi chú tài nguyên (m7i-flex.large: 2 vCPU / 8GB)
 

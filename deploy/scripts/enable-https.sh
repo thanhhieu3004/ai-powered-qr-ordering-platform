@@ -11,7 +11,7 @@
 # ============================================================
 set -euo pipefail
 
-DOMAIN="${DOMAIN:-hieudagiacngo.codes}"
+DOMAIN="${DOMAIN:-qr.hieudagiacngo.codes}"
 EMAIL="${EMAIL:?Cần EMAIL cho Let's Encrypt}"
 APP_DIR="${APP_DIR:-/opt/qro-platform}"
 NGINX_AVAIL=/etc/nginx/sites-available
@@ -32,9 +32,9 @@ apt-get install -y certbot
 log "Chuẩn bị webroot"
 mkdir -p /var/www/certbot
 
-log "Cấp chứng chỉ cho $DOMAIN (và www.$DOMAIN)"
+log "Cấp chứng chỉ cho $DOMAIN"
 certbot certonly --webroot -w /var/www/certbot \
-  -d "$DOMAIN" -d "www.$DOMAIN" \
+  -d "$DOMAIN" \
   --email "$EMAIL" --agree-tos --no-eff-email \
   --non-interactive --keep-until-expiring
 

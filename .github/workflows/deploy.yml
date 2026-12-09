@@ -8,7 +8,7 @@ on:
       - "frontend/**"
       - "infra/**"
       - "deploy/**"
-      - "docker-compose*.yml"
+      - "docker-compose.prod.yml"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
@@ -22,8 +22,8 @@ permissions:
 env:
   REGISTRY: docker.io
   IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/qro-platform
-  PUBLIC_BASE_URL: https://hieudagiacngo.codes
-  PUBLIC_KEYCLOAK_URL: https://hieudagiacngo.codes/auth
+  PUBLIC_BASE_URL: https://qr.hieudagiacngo.codes
+  PUBLIC_KEYCLOAK_URL: https://qr.hieudagiacngo.codes/auth
 
 jobs:
   # ==========================================================
@@ -69,7 +69,7 @@ jobs:
     name: Build ${{ matrix.name }}
     needs: [test-backend, test-frontend]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -139,10 +139,10 @@ jobs:
     name: Deploy to VPS
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment:
       name: production
-      url: https://hieudagiacngo.codes
+      url: https://qr.hieudagiacngo.codes
     steps:
       - uses: actions/checkout@v4
 
@@ -177,10 +177,10 @@ jobs:
 
       - name: Smoke test public URL
         run: |
-          echo "Chờ app khởi động lại..."
+          echo "Đợi app ổn định..."
           for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://hieudagiacngo.codes/ || true)
-            api=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://hieudagiacngo.codes/api/dishes || true)
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://qr.hieudagiacngo.codes/ || true)
+            api=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://qr.hieudagiacngo.codes/api/dishes || true)
             echo "attempt $i -> web:$code api:$api"
             if [ "$code" = "200" ] && [ "$api" != "000" ] && [ "$api" != "502" ] && [ "$api" != "503" ]; then
               exit 0
