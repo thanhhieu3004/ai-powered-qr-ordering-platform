@@ -12,7 +12,7 @@
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-qr.hieudagiacngo.codes}"
-EMAIL="${EMAIL:?Cần EMAIL cho Let's Encrypt}"
+EMAIL="${EMAIL:?Can co bien EMAIL cho Let Encrypt}"
 APP_DIR="${APP_DIR:-/opt/qro-platform}"
 NGINX_AVAIL=/etc/nginx/sites-available
 NGINX_ENABLED=/etc/nginx/sites-enabled

@@ -38,17 +38,23 @@ PREV_TAG="$(cat .current_tag 2>/dev/null || true)"
 
 log "Deploy tag: $TAG (previous: ${PREV_TAG:-none})"
 
+# Mọi lệnh compose đều cần IMAGE_TAG (compose file dùng :?IMAGE_TAG) -> export 1 lần.
+export IMAGE_TAG="$TAG"
+
 # ---------- Pull images ----------
 log "Pulling images"
-if ! IMAGE_TAG="$TAG" "${COMPOSE[@]}" pull; then
+if ! "${COMPOSE[@]}" pull; then
   fail "Pull thất bại. Không thay đổi gì trên hệ thống."
   exit 1
 fi
 
 # ---------- Up ----------
-log "Starting stack"
+# Lần deploy đầu, Keycloak phải "augment" + tạo schema DB nên có thể mất 3-5 phút
+# trên VPS 2 vCPU -> timeout phải rộng.
+WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
+log "Starting stack (wait-timeout ${WAIT_TIMEOUT}s)"
 set +e
-IMAGE_TAG="$TAG" "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 420
+IMAGE_TAG="$TAG" "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"
 UP_RC=$?
 set -e
 
@@ -59,7 +65,7 @@ if [[ $UP_RC -ne 0 ]]; then
 
   if [[ -n "$PREV_TAG" && "$PREV_TAG" != "$TAG" ]]; then
     fail "ROLLBACK về tag $PREV_TAG"
-    IMAGE_TAG="$PREV_TAG" "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 420 || true
+    IMAGE_TAG="$PREV_TAG" "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT" || true
     "${COMPOSE[@]}" ps || true
   fi
   exit 1
