@@ -164,6 +164,9 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       SERVER_MAX_HTTP_REQUEST_HEADER_SIZE: ${MAX_HEADER_SIZE:-65536}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/certs
+      # Override thẳng property của Spring (file application-docker.yml trong image vẫn
+      # hard-code URL KHÔNG có /auth) -> đây là cách fix không cần build lại image.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/certs
       GATEWAY_RATE_LIMIT_ENABLED: ${GATEWAY_RATE_LIMIT_ENABLED:-true}
     ports:
       - "127.0.0.1:8087:8087"
@@ -280,6 +283,7 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       MCP_SECURITY_ENABLED: ${MCP_AUTH_ENABLED:-true}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/restaurant-realm/protocol/openid-connect/certs
       MENU_REVIEW_URL: http://menu-review-service:8082
     depends_on:
       keycloak: { condition: service_healthy }
