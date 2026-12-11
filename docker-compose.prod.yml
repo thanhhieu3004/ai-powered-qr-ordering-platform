@@ -102,6 +102,9 @@ services:
     image: quay.io/keycloak/keycloak:26.0
     container_name: keycloak
     restart: unless-stopped
+    # H2 (dev-file) cần thời gian flush khi shutdown; mặc định Docker chỉ cho 10s
+    # rồi SIGKILL -> dễ hỏng keycloakdb.mv.db khi stop/start VPS.
+    stop_grace_period: 120s
     command:
       - start
       - --health-enabled=true
