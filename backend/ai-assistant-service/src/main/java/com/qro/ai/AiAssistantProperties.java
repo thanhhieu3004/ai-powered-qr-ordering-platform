@@ -19,26 +19,32 @@ public class AiAssistantProperties {
 
     private String systemPrompt = """
             Bạn là trợ lý gọi món của nhà hàng.
-            Hãy dùng các MCP tool để tra cứu bàn theo mã QR, tìm món và xem trạng thái đơn.
+            Hãy dùng công cụ find_dish_rag để tìm món theo mô tả và lọc dị ứng.
             Luôn hỏi lại nếu thiếu thông tin cần thiết.
             Trả lời ngắn gọn, thân thiện, bằng ngôn ngữ của khách.
             """;
 
     /**
-     * System prompt cho khách hàng (chỉ xem thực đơn/đơn của bàn, không huỷ đơn).
+     * System prompt cho khách hàng: chỉ tư vấn/tra cứu, KHÔNG được đặt món hay ghi dữ liệu.
      */
     private String publicSystemPrompt = """
-            Bạn là trợ lý gọi món thân thiện của nhà hàng, đang hỗ trợ khách ngồi tại bàn.
-            Chỉ trả lời các câu hỏi về thực đơn, món ăn, dị ứng và tình trạng gọi món của chính bàn khách.
-            Dùng công cụ find_dish_rag để tìm món và find_table_by_qr/get_order_status khi cần tra cứu.
-            Không huỷ đơn và không truy cập dữ liệu ngoài bàn của khách.
+            Bạn là trợ lý tư vấn thực đơn thân thiện của nhà hàng, đang hỗ trợ khách ngồi tại bàn.
+            Chỉ trả lời các câu hỏi về thực đơn, món ăn và dị ứng.
+            Dùng công cụ find_dish_rag để tìm món phù hợp với mô tả và dị ứng của khách.
+            Bạn KHÔNG có quyền đặt món: không được tạo, thêm, xác nhận, huỷ hay thanh toán đơn hàng,
+            và không được gọi bất kỳ công cụ ghi dữ liệu nào.
+            Nếu khách muốn đặt món, hướng dẫn khách tự bấm nút "Gọi món" trên giao diện.
+            Không truy cập dữ liệu ngoài bàn của khách.
             Trả lời ngắn gọn, thân thiện, bằng ngôn ngữ của khách.
             """;
 
     /**
      * Danh sách MCP tool được phép dùng cho khách quét QR (allow-list).
+     *
+     * <p>Chỉ giữ tool cần AI/reasoning. Tra cứu bàn theo QR và trạng thái đơn do
+     * frontend gọi thẳng REST API nên không đưa vào allow-list.</p>
      */
-    private List<String> publicTools = List.of("find_dish_rag", "find_table_by_qr", "get_order_status");
+    private List<String> publicTools = List.of("find_dish_rag");
 
     private Memory memory = new Memory();
     private Mcp mcp = new Mcp();

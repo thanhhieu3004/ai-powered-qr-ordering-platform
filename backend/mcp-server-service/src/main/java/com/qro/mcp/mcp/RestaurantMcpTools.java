@@ -1,6 +1,5 @@
 package com.qro.mcp.mcp;
 
-import com.qro.mcp.client.OrderClient;
 import com.qro.mcp.client.MenuReviewClient;
 import org.springaicommunity.mcp.annotation.McpTool;
 import org.springaicommunity.mcp.annotation.McpToolParam;
@@ -10,15 +9,17 @@ import java.util.List;
 
 /**
  * MCP Tools: các hành động AI client có thể gọi.
+ *
+ * <p>Chỉ giữ những tool thực sự cần AI/reasoning. Các thao tác tra cứu đơn giản theo
+ * khoá xác định (bàn theo QR, đơn theo ID) do frontend gọi thẳng REST API, không cần
+ * đi qua LLM/MCP.</p>
  */
 @Component
 public class RestaurantMcpTools {
 
-    private final OrderClient orderClient;
     private final MenuReviewClient menuClient;
 
-    public RestaurantMcpTools(OrderClient orderClient, MenuReviewClient menuClient) {
-        this.orderClient = orderClient;
+    public RestaurantMcpTools(MenuReviewClient menuClient) {
         this.menuClient = menuClient;
     }
 
@@ -29,18 +30,5 @@ public class RestaurantMcpTools {
             @McpToolParam(description = "Danh sách dị ứng cần tránh (ví dụ ['shellfish','gluten'])", required = false)
             List<String> allergies) {
         return menuClient.ragSearch(query, allergies == null ? List.of() : allergies, 10);
-    }
-
-    @McpTool(name = "find_table_by_qr",
-            description = "Tra cứu bàn theo mã QR (khách quét QR trên bàn để gọi món)")
-    public OrderClient.TableDto findTableByQr(
-            @McpToolParam(description = "Mã QR của bàn (UUID)", required = true) String qrCode) {
-        return orderClient.findTableByQr(qrCode);
-    }
-
-    @McpTool(name = "get_order_status", description = "Xem trạng thái đơn hàng theo ID")
-    public OrderClient.OrderStatusDto getOrderStatus(
-            @McpToolParam(description = "ID đơn hàng", required = true) String orderId) {
-        return orderClient.getOrderStatus(orderId);
     }
 }

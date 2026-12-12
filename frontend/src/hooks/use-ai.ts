@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiGet, apiPost } from '@/lib/api';
-import type { AiStatus, McpToolInfo, McpToolResult, MessageView, SessionResponse } from '@/types/domain';
+import type { AiStatus, MessageView, SessionResponse } from '@/types/domain';
 
 export function useAiStatus() {
   return useQuery({
@@ -40,20 +40,5 @@ export function useDeleteSession() {
   return useMutation({
     mutationFn: (id: string) => apiDelete<null>(`/api/ai/sessions/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['ai', 'sessions'] }),
-  });
-}
-
-export function useMcpTools() {
-  return useQuery({
-    queryKey: ['ai', 'mcp', 'tools'],
-    queryFn: () => apiGet<McpToolInfo[]>('/api/ai/mcp/tools'),
-    retry: false,
-  });
-}
-
-export function useCallMcpTool() {
-  return useMutation({
-    mutationFn: ({ name, args }: { name: string; args?: Record<string, unknown> }) =>
-      apiPost<McpToolResult>(`/api/ai/mcp/tools/${name}`, args ?? {}),
   });
 }

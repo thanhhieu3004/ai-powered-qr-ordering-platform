@@ -1,22 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Plus, Send, Sparkles, Trash2, Wrench } from 'lucide-react';
+import { Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { RequireAuth } from '@/components/require-auth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/field';
+import { Input } from '@/components/ui/field';
 import { Badge, PageHeader, Spinner } from '@/components/ui/misc';
 import {
   useAiSessions,
   useAiStatus,
-  useCallMcpTool,
   useCreateSession,
   useDeleteSession,
   useHistory,
-  useMcpTools,
 } from '@/hooks/use-ai';
 import { apiUrl } from '@/lib/api';
 import { openSse } from '@/lib/sse';
@@ -121,7 +119,7 @@ function AiContent() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr_300px]">
+      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         <Card className="h-fit">
           <CardHeader>
             <CardTitle className="text-sm">Phiên chat</CardTitle>
@@ -202,82 +200,8 @@ function AiContent() {
             </form>
           </CardContent>
         </Card>
-
-        <ToolsPanel />
       </div>
     </div>
-  );
-}
-
-function ToolsPanel() {
-  const tools = useMcpTools();
-  const callTool = useCallMcpTool();
-  const [name, setName] = useState('');
-  const [argsJson, setArgsJson] = useState('{}');
-  const [result, setResult] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!name && (tools.data ?? []).length > 0) setName(tools.data![0].name);
-  }, [tools.data, name]);
-
-  function call() {
-    let args: Record<string, unknown> = {};
-    try {
-      args = argsJson.trim() ? JSON.parse(argsJson) : {};
-    } catch {
-      toast.error('JSON args không hợp lệ');
-      return;
-    }
-    callTool.mutate(
-      { name, args },
-      {
-        onSuccess: (r) => setResult(r.result),
-        onError: (err) => toast.error(err instanceof Error ? err.message : 'Gọi tool thất bại'),
-      },
-    );
-  }
-
-  return (
-    <Card className="h-fit">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <Wrench className="h-4 w-4 text-brand-500" /> MCP Tools
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {tools.isError ? (
-          <p className="text-xs text-slate-400">Không tải được tools (kiểm tra MCP server + Keycloak).</p>
-        ) : (
-          <>
-            <select
-              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            >
-              {(tools.data ?? []).map((t) => (
-                <option key={t.name} value={t.name}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            {name && (
-              <p className="text-xs text-slate-400">
-                {tools.data?.find((t) => t.name === name)?.description}
-              </p>
-            )}
-            <Textarea rows={3} value={argsJson} onChange={(e) => setArgsJson(e.target.value)} className="font-mono text-xs" />
-            <Button size="sm" className="w-full" loading={callTool.isPending} onClick={call}>
-              <Bot className="h-4 w-4" /> Gọi tool
-            </Button>
-            {result && (
-              <pre className="scroll-slim max-h-40 overflow-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">
-                {result}
-              </pre>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 

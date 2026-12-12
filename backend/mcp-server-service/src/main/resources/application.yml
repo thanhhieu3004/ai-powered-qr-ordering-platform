@@ -11,8 +11,9 @@ spring:
         version: 1.0.0
         protocol: streamable
         instructions: >-
-          MCP server cho hệ thống gọi món tại bàn bằng QR của nhà hàng. Dùng các tool để
-          tìm món theo mô tả tự nhiên, tra cứu bàn theo mã QR và xem trạng thái đơn.
+          MCP server cho hệ thống gọi món tại bàn bằng QR của nhà hàng. Tool chính là
+          tìm món theo mô tả tự nhiên và lọc dị ứng (RAG). Các tra cứu theo khoá xác định
+          (bàn theo QR, đơn theo ID) do frontend gọi thẳng REST API, không qua MCP.
         capabilities:
           tool: true
           resource: true
@@ -38,8 +39,6 @@ eureka:
 
 # Service đích cho các tool MCP
 clients:
-  order:
-    base-url: ${ORDER_SERVICE_URL:http://localhost:8081}
   menu:
     base-url: ${MENU_REVIEW_URL:http://localhost:8082}
 

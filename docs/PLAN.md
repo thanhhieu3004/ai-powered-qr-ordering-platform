@@ -612,26 +612,19 @@ git commit -m "feat(payment-kitchen): payment strategy + idempotency + kds sse"
 ```java
 @Service @RequiredArgsConstructor
 public class RestaurantMcpTools {
-    private final OrderClient orderClient;          // REST
     private final MenuReviewClient menuClient;      // REST
-    
+
     @McpTool(name = "find_dish_rag", description = "Tìm món ăn theo mô tả tự nhiên, lọc dị ứng")
     public List<DishDto> findDishRag(
         @McpToolParam(description = "Mô tả món: ví dụ 'món chay không cay dưới 100k'") String query,
         @McpToolParam(description = "Danh sách dị ứng cần tránh") List<String> allergies
     ) { return menuClient.ragSearch(query, allergies); }
-    
-    @McpTool(name = "find_table_by_qr", description = "Tra cứu bàn theo mã QR (khách quét QR để gọi món)")
-    public TableDto findTableByQr(
-        @McpToolParam(description = "Mã QR của bàn (UUID)") String qrCode
-    ) { return orderClient.findTableByQr(qrCode); }
-    
-    @McpTool(name = "get_order_status", description = "Xem trạng thái đơn hàng")
-    public OrderStatusDto getOrderStatus(
-        @McpToolParam(description = "ID đơn hàng") String orderId
-    ) { return orderClient.getOrderStatus(orderId); }
 }
 ```
+
+> Ghi chú: `find_table_by_qr` và `get_order_status` đã được bỏ khỏi MCP server. Đây là các
+> thao tác read-only theo khoá xác định (QR/orderId), frontend gọi thẳng REST API qua
+> React Query (`useTableByQr`, `useOrder`), không cần AI/reasoning.
 
 ### 5.4 MCP Resources (@McpResource)
 ```java

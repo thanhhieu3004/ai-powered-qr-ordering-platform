@@ -859,37 +859,37 @@ POST /mcp  (mcp-server-service)
    Client gọi tool qua POST /mcp (một tool mỗi lần)
 ```
 
-### 6.1.1 MCP Tools (3 công cụ)
+### 6.1.1 MCP Tools (1 công cụ)
 
 | Tool | Mô tả | Gọi service nào |
 |------|-------|-----------------|
 | `find_dish_rag` | Tìm món theo mô tả tự nhiên, lọc dị ứng | menu-review-service (REST `/api/dishes/rag`) |
-| `find_table_by_qr` | Tra cứu bàn theo mã QR | order-service (REST `/api/tables/by-qr/{qrCode}`) |
-| `get_order_status` | Xem trạng thái đơn | order-service (REST `/api/orders/{id}`) |
 
-**Luồng gọi một ví dụ** (khách quét QR, AI tra bàn):
+> Tra cứu bàn theo QR (`GET /api/tables/by-qr/{qrCode}`) và trạng thái đơn (`GET /api/orders/{id}`)
+> là thao tác read-only theo khoá xác định. Frontend gọi thẳng REST API (React Query hooks
+> `useTableByQr`, `useOrder`), không đi qua LLM/MCP vì không cần reasoning.
+
+**Luồng gọi một ví dụ** (khách hỏi món theo mô tả):
 
 ```
 AI Client
         │
         ▼
-   Gọi tool: find_table_by_qr
-   {qrCode}
+   Gọi tool: find_dish_rag
+   {query, allergies}
         │
         ▼
-   RestaurantMcpTools.findTableByQr(...)
+   RestaurantMcpTools.findDishRag(...)
         │
         ▼
-   OrderClient.findTableByQr(qrCode)
-        │   REST GET http://localhost:8081/api/tables/by-qr/{qrCode}
+   MenuReviewClient.ragSearch(query, allergies, limit)
+        │   REST GET http://localhost:8082/api/dishes/rag?query=...&allergies=...
         ▼
-   order-service trả về thông tin bàn (số bàn, sức chứa, trạng thái, orderUrl)
+   menu-review-service trả về danh sách món phù hợp (đã lọc dị ứng)
         │
         ▼
-   AI Client hiển thị bàn + gợi ý món, khách gọi món trực tiếp qua app
+   AI Client tư vấn món, khách gọi món trực tiếp qua app
 ```
-
-Muốn xem trạng thái đơn, AI gọi tool `get_order_status` → `OrderClient.getOrderStatus(orderId)` → `GET /api/orders/{id}`.
 
 ### 6.1.2 MCP Resources (nguồn dữ liệu chỉ đọc)
 
@@ -1016,9 +1016,7 @@ ai-assistant-service (MCP Client)
         │       │       ▼
         │       │   mcp-server-service (MCP Server)
         │       │       │
-        │       │       ├─▶ find_dish_rag ──▶ menu-review-service (REST)
-        │       │       ├─▶ find_table_by_qr ──▶ order-service (REST)
-        │       │       └─▶ get_order_status ──▶ order-service (REST)
+        │       │       └─▶ find_dish_rag ──▶ menu-review-service (REST)
         │       │
         │       └─ Không: trả lời trực tiếp từ LLM
         │
@@ -1211,8 +1209,6 @@ Khách chat ──▶ API Gateway (POST /api/ai/chat/stream)
                │
    ├─ Nếu cần tìm món: gọi MCP tool find_dish_rag
    │      └─ mcp-server-service → menu-review-service (REST RAG)
-   ├─ Nếu cần tra bàn: gọi MCP tool find_table_by_qr
-   │      └─ mcp-server-service → order-service (REST)
    └─ Stream câu trả lời về client qua SSE
       └─ Lưu lịch sử vào Redis ChatMemory
 ```
@@ -1240,7 +1236,7 @@ Nếu bạn muốn mở IDE và theo dõi code, hãy theo thứ tự này:
 2. **Xác thực:** `SecurityHeaderGlobalFilter` (gateway) hoặc `SecurityConfig` (mcp-server).
 3. **Nghiệp vụ:** `*Service.java` (TableService, OrderService, PaymentService, KitchenService, AiChatService, ...).
 4. **Khóa phân tán:** `DistributedLockService` (order-service), `IdempotencyService` (payment).
-5. **Gọi service khác:** `MenuGrpcClient` (gRPC), `OrderClient` / `MenuReviewClient` (REST), `KafkaTemplate` (Kafka).
+5. **Gọi service khác:** `MenuGrpcClient` (gRPC), `MenuReviewClient` (REST), `KafkaTemplate` (Kafka).
 6. **Sự kiện bất đồng bộ:** `OutboxWriter` + `OutboxPublisher` (order-service), `OrderEventConsumer` (menu-review), `OrderConfirmedConsumer` (payment-kitchen).
 7. **Real-time:** `TableStatusStream` (SSE trạng thái bàn), `KdsSseRegistry` (SSE bếp), `AiChatService.stream` (SSE chat).
 

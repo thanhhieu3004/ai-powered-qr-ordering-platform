@@ -221,7 +221,8 @@ Thanh toán + Kitchen Display System (`:8083`).
 
 MCP server Level 3 cho AI client, endpoint streamable HTTP `/mcp` (`:8084`).
 
-**Tools (3)**: `find_dish_rag`, `find_table_by_qr`, `get_order_status`.
+**Tools (1)**: `find_dish_rag` — tìm món theo mô tả tự nhiên + lọc dị ứng (cần AI/RAG).
+Tra cứu bàn theo QR và trạng thái đơn là thao tác read-only theo khoá xác định nên frontend gọi thẳng REST API, không qua MCP.
 **Resources**: `menu://today`. **Prompt**: `combo_recommendation`.
 
 **Bảo mật**: OAuth2 Resource Server (Keycloak), yêu cầu scope `mcp:read`/`mcp:write` cấp cho client `mcp-client` (xem `infra/keycloak/restaurant-realm.json`). Tắt cục bộ khi test bằng `MCP_SECURITY_ENABLED=false`.

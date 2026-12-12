@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Điều phối hội thoại: gọi LLM (nếu có) với tool-calling + memory, hoặc trả lời demo khi
@@ -37,6 +38,14 @@ import java.util.function.Supplier;
 public class AiChatService {
 
     private static final Logger log = LoggerFactory.getLogger(AiChatService.class);
+
+    /**
+     * Tool ghi dữ liệu bị chặn tuyệt đối với khách công khai, kể cả khi bị cấu hình nhầm
+     * vào allow-list. Khớp token snake_case: {@code create_order}, {@code add_item},
+     * {@code confirm_order}, {@code cancel_order}...
+     */
+    private static final Pattern MUTATING_TOOL_NAME = Pattern.compile(
+            "(?i)(^|_)(create|place|add|confirm|cancel|update|delete|remove|submit|pay|checkout|refund)(_|$)");
 
     private final ChatClient chatClient;
     private final ChatClient publicChatClient;
@@ -181,13 +190,31 @@ public class AiChatService {
     }
 
     private static ToolCallback[] filterTools(ToolCallbackProvider tools, List<String> allowed) {
-        if (allowed == null || allowed.isEmpty()) {
+        if (tools == null) {
+            return new ToolCallback[0];
+        }
+        return filterPublicTools(tools.getToolCallbacks(), allowed);
+    }
+
+    /**
+     * Lọc tool cho khách công khai: chỉ giữ tool nằm trong allow-list VÀ không phải tool ghi.
+     *
+     * <p>Allow-list đã giới hạn quyền, nhưng lớp chặn tool ghi ở đây bảo đảm khách không thể
+     * đặt/thêm/huỷ đơn qua AI ngay cả khi allow-list bị cấu hình sai trong tương lai.</p>
+     */
+    static ToolCallback[] filterPublicTools(ToolCallback[] callbacks, List<String> allowed) {
+        if (callbacks == null || allowed == null || allowed.isEmpty()) {
             return new ToolCallback[0];
         }
         Set<String> allowSet = new HashSet<>(allowed);
-        return Arrays.stream(tools.getToolCallbacks())
+        return Arrays.stream(callbacks)
                 .filter(callback -> allowSet.contains(callback.getToolDefinition().name()))
+                .filter(callback -> !isMutatingTool(callback.getToolDefinition().name()))
                 .toArray(ToolCallback[]::new);
+    }
+
+    static boolean isMutatingTool(String name) {
+        return name != null && MUTATING_TOOL_NAME.matcher(name).find();
     }
 
     private Flux<String> demoStream(String sessionId, String message) {
@@ -215,12 +242,10 @@ public class AiChatService {
                 Bạn vừa hỏi: "%s"
 
                 Ở chế độ DEMO mình trả lời mẫu. Khi bật LLM thật (OPENAI_API_KEY + AI_MODE=openai),
-                mình sẽ tự gọi công cụ để:
-                - Tìm món theo mô tả (find_dish_rag), ví dụ "món chay không cay dưới 100k"
-                - Tra cứu bàn theo mã QR (find_table_by_qr)
-                - Xem trạng thái đơn của bàn (get_order_status)
+                mình sẽ tự gọi công cụ để tìm món theo mô tả và lọc dị ứng (find_dish_rag),
+                ví dụ "món chay không cay dưới 100k".
 
-                Bạn cứ hỏi về thực đơn hoặc tình trạng gọi món của bàn nhé!
+                Bạn cứ hỏi về thực đơn nhé!
                 """.formatted(displayTable(tableNumber, null), message == null ? "" : message.trim());
     }
 
@@ -232,8 +257,6 @@ public class AiChatService {
 
                 Khi bật LLM thật (OPENAI_API_KEY + AI_MODE=openai), mình sẽ tự gọi các MCP tool:
                 - find_dish_rag: tìm món theo mô tả, lọc dị ứng
-                - find_table_by_qr: tra cứu bàn theo mã QR
-                - get_order_status: xem trạng thái đơn
 
                 Bạn có thể xem tool đang kết nối tại GET /api/ai/mcp/tools.
                 """.formatted(message == null ? "" : message.trim());

@@ -7,8 +7,8 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 /**
  * MCP Server (Level 3): cung cấp Tools/Resources/Prompts cho AI client qua giao thức MCP.
  *
- * <p>Bảo vệ bằng OAuth2 Resource Server (Keycloak, client credentials). Các tool gọi
- * ngược sang order-service và menu-review-service qua REST.</p>
+ * <p>Bảo vệ bằng OAuth2 Resource Server (Keycloak, client credentials). Tool tìm món gọi
+ * ngược sang menu-review-service qua REST.</p>
  */
 @SpringBootApplication(scanBasePackages = {"com.qro.mcp", "com.qro.common"})
 @EnableDiscoveryClient

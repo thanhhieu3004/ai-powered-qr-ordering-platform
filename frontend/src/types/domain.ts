@@ -226,13 +226,3 @@ export interface MessageView {
   role: 'USER' | 'ASSISTANT' | 'SYSTEM' | string;
   content: string;
 }
-
-export interface McpToolInfo {
-  name: string;
-  description: string;
-}
-
-export interface McpToolResult {
-  name: string;
-  result: string;
-}
