@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/field';
 import { DishCard } from '@/components/dish-card';
+import { TableQrList } from '@/components/table-qr-list';
 import { useCategories, useCombos, useDishes, useRagSearch } from '@/hooks/use-menu';
 import type { Dish } from '@/types/domain';
 
@@ -59,12 +60,16 @@ export default function MenuPage() {
       />
 
       <Card className="mb-6 border-brand-200 bg-brand-50">
-        <CardContent className="flex items-center gap-3 p-4 text-sm text-slate-600">
+        <CardContent className="flex flex-wrap items-center gap-3 p-4 text-sm text-slate-600">
           <QrCode className="h-5 w-5 shrink-0 text-brand-600" />
-          <span>
+          <span className="flex-1">
             Bạn đang xem thực đơn ở chế độ chỉ xem. Để{' '}
             <span className="font-semibold text-brand-700">gọi món và xem đơn của bàn</span>, hãy quét mã QR
-            trên bàn.
+            trên bàn — hoặc chọn bàn ở{' '}
+            <a href="#ban-va-qr" className="font-semibold text-brand-700 underline">
+              danh sách bàn &amp; mã QR
+            </a>{' '}
+            bên dưới.
           </span>
         </CardContent>
       </Card>
@@ -185,6 +190,8 @@ export default function MenuPage() {
           </div>
         </section>
       )}
+
+      <TableQrList />
     </div>
   );
 }
