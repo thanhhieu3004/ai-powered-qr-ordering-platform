@@ -206,10 +206,14 @@ export interface ChatRequest {
   message: string;
 }
 
-/** Chat AI công khai cho khách quét QR tại bàn (session dùng chung theo bàn). */
+/**
+ * Chat AI công khai cho mọi khách: khách đã quét QR gửi `tableId` (hội thoại dùng chung
+ * theo bàn), khách vãng lai chưa quét QR gửi `sessionId` riêng (không có bàn).
+ */
 export interface CustomerChatRequest {
-  tableId: number;
+  tableId?: number | null;
   tableNumber?: string | null;
+  sessionId?: string | null;
   message: string;
 }
 

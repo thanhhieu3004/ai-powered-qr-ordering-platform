@@ -9,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, Spinner } from '@/components/ui/misc';
 import { DishCard } from '@/components/dish-card';
-import { CustomerAiChat } from '@/components/customer-ai-chat';
 import { useCategories, useDishes } from '@/hooks/use-menu';
 import { useTableByQr } from '@/hooks/use-tables';
 import { useTableOrders } from '@/hooks/use-orders';
@@ -241,8 +240,7 @@ export default function QrOrderPage() {
         </div>
       )}
 
-      {/* Trợ lý AI cho khách (chỉ khi đã quét QR tại bàn) */}
-      <CustomerAiChat tableId={t.id} tableNumber={t.number} />
+      {/* Trợ lý AI do GlobalCustomerAiChat (AppShell) gắn toàn site, tự nhận bàn từ mã QR trên URL. */}
     </div>
   );
 }

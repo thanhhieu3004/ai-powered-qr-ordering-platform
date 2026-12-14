@@ -132,25 +132,48 @@ public class AiChatService {
     /**
      * Stream câu trả lời cho khách quét QR tại bàn. Session dùng chung theo bàn
      * ({@code table:{tableId}}) và chỉ được dùng các tool trong allow-list.
+     *
+     * @deprecated dùng {@link #streamPublic(String, Long, String, String)} để hỗ trợ cả
+     * khách vãng lai (chưa chọn bàn, {@code tableId == null}).
      */
+    @Deprecated(forRemoval = false)
     public Flux<String> streamForTable(Long tableId, String tableNumber, String message) {
-        String sessionId = "table:" + tableId;
+        return streamPublic("table:" + tableId, tableId, tableNumber, message);
+    }
+
+    /**
+     * Stream câu trả lời công khai cho mọi khách trên website: khách đã quét QR
+     * ({@code tableId != null}, hội thoại dùng chung theo bàn {@code table:{tableId}}) hoặc
+     * khách vãng lai chưa quét QR ({@code tableId == null}, hội thoại riêng theo
+     * {@code guest:{sessionId}} do trình duyệt giữ). Chỉ dùng allow-list tool đọc dữ liệu.
+     */
+    public Flux<String> streamPublic(String conversationId, Long tableId, String tableNumber, String message) {
         if (demo || publicChatClient == null) {
-            return demoTableStream(sessionId, tableNumber, message);
+            return demoPublicStream(conversationId, tableId, tableNumber, message);
         }
-        String system = publicSystemPrompt
-                + "\nNgữ cảnh: khách đang ngồi ở bàn số " + displayTable(tableNumber, tableId)
-                + " (tableId=" + tableId + "). Chỉ hỗ trợ các câu hỏi liên quan tới bàn này.";
+        String system = publicSystemPrompt + "\n" + publicContext(tableId, tableNumber);
         return withTransientRetry(() -> publicChatClient.prompt()
                 .system(system)
                 .user(message)
-                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, sessionId))
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, conversationId))
                 .stream()
                 .content())
                 .onErrorResume(ex -> {
-                    log.warn("Gọi LLM thất bại (table={}): {}", tableId, ex.getMessage());
+                    log.warn("Gọi LLM thất bại (conversation={}): {}", conversationId, ex.getMessage());
                     return Flux.just("\n[AI tạm thời không phản hồi: " + safeMessage(ex) + "]");
                 });
+    }
+
+    /** Ngữ cảnh theo bàn/khách vãng lai, gắn thêm vào public system prompt. */
+    static String publicContext(Long tableId, String tableNumber) {
+        if (tableId == null) {
+            return "Ngữ cảnh: khách chưa quét QR/chưa chọn bàn (khách vãng lai trên website). "
+                    + "Chỉ tư vấn thực đơn, món ăn và dị ứng; khách chưa có bàn hay đơn hàng cụ thể "
+                    + "nên không nhắc tới tình trạng đơn của bàn nào. "
+                    + "Nếu khách muốn gọi món, hướng dẫn khách quét QR trên bàn để chọn bàn rồi đặt món.";
+        }
+        return "Ngữ cảnh: khách đang ngồi ở bàn số " + displayTable(tableNumber, tableId)
+                + " (tableId=" + tableId + "). Chỉ hỗ trợ các câu hỏi liên quan tới bàn này.";
     }
 
     /**
@@ -226,18 +249,22 @@ public class AiChatService {
         });
     }
 
-    private Flux<String> demoTableStream(String sessionId, String tableNumber, String message) {
+    private Flux<String> demoPublicStream(String sessionId, Long tableId, String tableNumber, String message) {
         return Flux.defer(() -> {
-            String answer = demoTableAnswer(tableNumber, message);
+            String answer = demoPublicAnswer(tableId, tableNumber, message);
             chatMemory.add(sessionId, List.of(new UserMessage(message), new AssistantMessage(answer)));
             return Flux.fromArray(answer.split("(?<=\\s)"))
                     .delayElements(Duration.ofMillis(10));
         });
     }
 
-    private String demoTableAnswer(String tableNumber, String message) {
+    private String demoPublicAnswer(Long tableId, String tableNumber, String message) {
+        String greeting = tableId == null
+                ? "Xin chào! Mình là trợ lý tư vấn thực đơn. Bạn chưa chọn bàn nên mình chỉ tư vấn món và dị ứng; "
+                        + "quét QR trên bàn để gọi món cho bàn của bạn nhé!"
+                : "Xin chào! Mình là trợ lý gọi món cho bàn " + displayTable(tableNumber, tableId) + ".";
         return """
-                Xin chào! Mình là trợ lý gọi món cho bàn %s.
+                %s
 
                 Bạn vừa hỏi: "%s"
 
@@ -246,7 +273,7 @@ public class AiChatService {
                 ví dụ "món chay không cay dưới 100k".
 
                 Bạn cứ hỏi về thực đơn nhé!
-                """.formatted(displayTable(tableNumber, null), message == null ? "" : message.trim());
+                """.formatted(greeting, message == null ? "" : message.trim());
     }
 
     private String demoAnswer(String message) {

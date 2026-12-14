@@ -1,32 +1,46 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { useCustomerAi } from '@/hooks/use-customer-ai';
+import { useTableByQr } from '@/hooks/use-tables';
 
-const SUGGESTIONS = [
+const TABLE_SUGGESTIONS = [
   'Món chay không cay dưới 100k',
   'Bàn này đã gọi món gì rồi?',
   'Có món nào không đậu phộng không?',
 ];
 
+const GUEST_SUGGESTIONS = [
+  'Món chay không cay dưới 100k',
+  'Có món nào không đậu phộng không?',
+  'Món nào ngon, đáng thử?',
+];
+
 /**
- * Nút trợ lý AI dạng nổi ở góc dưới phải trang gọi món QR.
- * Khách chat với AI để tìm món / hỏi về bàn mà không cần đăng nhập.
+ * Nút trợ lý AI dạng nổi ở góc dưới phải, hiển thị trên toàn bộ website.
+ * Khách chat với AI để tìm món / hỏi dị ứng mà không cần đăng nhập:
+ * đã quét QR thì hỏi theo bàn, chưa quét QR thì hỏi dạng khách vãng lai.
  */
 export function CustomerAiChat({
   tableId,
   tableNumber,
 }: {
-  tableId: number;
-  tableNumber: string;
+  /** Bàn của khách sau khi quét QR; để trống với khách vãng lai. */
+  tableId?: number | null;
+  tableNumber?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
-  const { messages, streaming, loadingHistory, send, reset } = useCustomerAi(tableId, tableNumber);
+  const { messages, streaming, loadingHistory, send, reset, isGuest } = useCustomerAi(
+    tableId ?? null,
+    tableNumber,
+  );
+  const suggestions = isGuest ? GUEST_SUGGESTIONS : TABLE_SUGGESTIONS;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,7 +60,9 @@ export function CustomerAiChat({
               <Sparkles className="h-4 w-4" />
               <div>
                 <p className="text-sm font-semibold">Trợ lý AI</p>
-                <p className="text-xs text-white/80">Bàn {tableNumber}</p>
+                <p className="text-xs text-white/80">
+                  {isGuest ? 'Chưa chọn bàn · quét QR để gọi món' : `Bàn ${tableNumber ?? tableId}`}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -78,10 +94,12 @@ export function CustomerAiChat({
               <div className="flex h-full flex-col items-center justify-center text-center text-slate-400">
                 <Bot className="mb-2 h-8 w-8" />
                 <p className="px-4 text-sm">
-                  Xin chào! Hỏi mình về thực đơn hoặc tình trạng gọi món của bàn nhé.
+                  {isGuest
+                    ? 'Xin chào! Hỏi mình về thực đơn, món ăn hay dị ứng nhé. Muốn gọi món thì quét QR trên bàn để chọn bàn.'
+                    : 'Xin chào! Hỏi mình về thực đơn hoặc tình trạng gọi món của bàn nhé.'}
                 </p>
                 <div className="mt-4 flex flex-col gap-2 px-2">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <button
                       key={s}
                       type="button"
@@ -136,4 +154,21 @@ export function CustomerAiChat({
       )}
     </>
   );
+}
+
+/**
+ * Trợ lý AI toàn site: gắn trong AppShell để khách vãng lai (chưa quét QR) dùng được ở mọi trang.
+ *
+ * <p>Khi đang ở trang gọi món {@code /t/{qrCode}}, tự tra bàn theo QR để hội thoại gắn với bàn
+ * đó; các trang còn lại là chế độ khách vãng lai. Trang {@code /ai} là giao diện trợ lý đầy đủ
+ * cho nhân viên nên không gắn thêm nút nổi ở đó.</p>
+ */
+export function GlobalCustomerAiChat() {
+  const pathname = usePathname();
+  const qrCode = pathname?.match(/^\/t\/([^/]+)/)?.[1] ?? null;
+  const table = useTableByQr(qrCode ? decodeURIComponent(qrCode) : null);
+
+  if (pathname === '/ai' || pathname?.startsWith('/ai/')) return null;
+
+  return <CustomerAiChat tableId={table.data?.id ?? null} tableNumber={table.data?.number ?? null} />;
 }

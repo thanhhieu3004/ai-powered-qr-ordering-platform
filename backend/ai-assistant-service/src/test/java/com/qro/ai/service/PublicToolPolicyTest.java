@@ -52,6 +52,16 @@ class PublicToolPolicyTest {
         assertThat(filtered[0].getToolDefinition().name()).isEqualTo("find_dish_rag");
     }
 
+    @Test
+    void publicContextDiffersForTableAndGuest() {
+        assertThat(AiChatService.publicContext(3L, "12"))
+                .contains("bàn số 12")
+                .contains("tableId=3");
+        assertThat(AiChatService.publicContext(null, null))
+                .contains("chưa quét QR")
+                .contains("quét QR trên bàn");
+    }
+
     private static ToolCallback callback(String name) {
         ToolCallback callback = mock(ToolCallback.class);
         ToolDefinition definition = new DefaultToolDefinition(name, "test tool", "{}");

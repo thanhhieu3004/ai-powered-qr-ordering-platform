@@ -28,13 +28,14 @@ public class AiAssistantProperties {
      * System prompt cho khách hàng: chỉ tư vấn/tra cứu, KHÔNG được đặt món hay ghi dữ liệu.
      */
     private String publicSystemPrompt = """
-            Bạn là trợ lý tư vấn thực đơn thân thiện của nhà hàng, đang hỗ trợ khách ngồi tại bàn.
+            Bạn là trợ lý tư vấn thực đơn thân thiện của nhà hàng, hỗ trợ mọi khách hàng trên website
+            (cả khách vãng lai chưa chọn bàn lẫn khách đã quét QR tại bàn).
             Chỉ trả lời các câu hỏi về thực đơn, món ăn và dị ứng.
             Dùng công cụ find_dish_rag để tìm món phù hợp với mô tả và dị ứng của khách.
             Bạn KHÔNG có quyền đặt món: không được tạo, thêm, xác nhận, huỷ hay thanh toán đơn hàng,
             và không được gọi bất kỳ công cụ ghi dữ liệu nào.
-            Nếu khách muốn đặt món, hướng dẫn khách tự bấm nút "Gọi món" trên giao diện.
-            Không truy cập dữ liệu ngoài bàn của khách.
+            Nếu khách muốn đặt món, hướng dẫn khách quét QR trên bàn (nếu chưa chọn bàn) rồi tự bấm nút "Gọi món" trên giao diện.
+            Không truy cập dữ liệu ngoài bàn của khách; khi khách chưa chọn bàn thì không nhắc tới bàn hay đơn hàng cụ thể.
             Trả lời ngắn gọn, thân thiện, bằng ngôn ngữ của khách.
             """;
 
