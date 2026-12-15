@@ -43,17 +43,17 @@ public class KitchenService {
     }
 
     @Transactional
-    public KitchenOrder createFromOrder(UUID orderId, Long tableId, String kitchenId, List<OrderItemInput> items) {
+    public KitchenOrder createFromOrder(UUID orderId, Long tableId, List<OrderItemInput> items) {
         KitchenOrder existing = kitchenOrderRepository.findByOrderId(orderId).orElse(null);
         if (existing != null) {
             return existing;
         }
-        KitchenOrder kitchenOrder = new KitchenOrder(orderId, tableId, kitchenId);
+        KitchenOrder kitchenOrder = new KitchenOrder(orderId, tableId);
         items.forEach(item -> kitchenOrder.addItem(
                 new KitchenOrderItem(item.dishId(), item.dishName(), item.quantity(), item.note())));
         kitchenOrderRepository.save(kitchenOrder);
 
-        sseRegistry.broadcast(kitchenId, event("ORDER_NEW", kitchenOrder, "Đơn mới vào bếp"));
+        sseRegistry.broadcast(event("ORDER_NEW", kitchenOrder, "Đơn mới vào bếp"));
         publish(PaymentKafkaTopics.KITCHEN_ORDER_CREATED, kitchenOrder);
         return kitchenOrder;
     }
@@ -72,16 +72,15 @@ public class KitchenService {
         kitchenOrder.getItems().forEach(item -> item.setStatus(status));
         kitchenOrderRepository.save(kitchenOrder);
 
-        sseRegistry.broadcast(kitchenOrder.getKitchenId(),
-                event("ORDER_STATUS", kitchenOrder, "Đơn bếp chuyển sang " + status));
+        sseRegistry.broadcast(event("ORDER_STATUS", kitchenOrder, "Đơn bếp chuyển sang " + status));
         if (status == KitchenOrderStatus.READY) {
             publish(PaymentKafkaTopics.KITCHEN_FOOD_READY, kitchenOrder);
         }
         return kitchenOrder;
     }
 
-    public List<KitchenOrder> listByKitchen(String kitchenId) {
-        return kitchenOrderRepository.findByKitchenIdAndStatusInOrderByCreatedAtAsc(kitchenId,
+    public List<KitchenOrder> listActiveOrders() {
+        return kitchenOrderRepository.findByStatusInOrderByCreatedAtAsc(
                 List.of(KitchenOrderStatus.NEW, KitchenOrderStatus.PREPARING));
     }
 

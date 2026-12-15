@@ -65,9 +65,6 @@ payment:
     return-url: ${MOMO_RETURN_URL:http://localhost:8083/api/payment/momo/return}
     ipn-url: ${MOMO_IPN_URL:http://localhost:8083/api/payment/momo/ipn}
 
-kitchen:
-  default-id: ${KITCHEN_DEFAULT_ID:KITCHEN-1}
-
 management:
   endpoints:
     web:

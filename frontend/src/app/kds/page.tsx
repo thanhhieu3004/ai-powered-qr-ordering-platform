@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ChefHat, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { RequireAuth } from '@/components/require-auth';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/field';
 import { Badge, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
 import { useKdsOrders, useKdsUpdate } from '@/hooks/use-kds';
 import { apiUrl } from '@/lib/api';
@@ -23,16 +22,14 @@ const NEXT_STATUS: Partial<Record<KitchenOrderStatus, { to: KitchenOrderStatus; 
 };
 
 function KdsContent() {
-  const [kitchenId, setKitchenId] = useState('KITCHEN-1');
-  const [inputKitchen, setInputKitchen] = useState('KITCHEN-1');
-  const orders = useKdsOrders(kitchenId);
-  const update = useKdsUpdate(kitchenId);
+  const orders = useKdsOrders();
+  const update = useKdsUpdate();
   const qc = useQueryClient();
 
   // SSE: chỉ cần invalidate để đồng bộ danh sách.
   useEffect(() => {
     const controller = new AbortController();
-    void openSse(apiUrl(`/api/kds/stream?kitchenId=${encodeURIComponent(kitchenId)}`), {
+    void openSse(apiUrl('/api/kds/stream'), {
       signal: controller.signal,
       onEvent: (event, data) => {
         if (event === 'kds') {
@@ -44,12 +41,12 @@ function KdsContent() {
           } catch {
             /* ignore */
           }
-          void qc.invalidateQueries({ queryKey: ['kds', kitchenId] });
+          void qc.invalidateQueries({ queryKey: ['kds'] });
         }
       },
     });
     return () => controller.abort();
-  }, [kitchenId, qc]);
+  }, [qc]);
 
   const grouped = useMemo(() => {
     const map = new Map<KitchenOrderStatus, KdsOrder[]>();
@@ -77,20 +74,9 @@ function KdsContent() {
         title="Kitchen Display (KDS)"
         description="Đơn bếp realtime qua SSE. Cập nhật trạng thái khi món xong."
         actions={
-          <div className="flex items-center gap-2">
-            <Input
-              value={inputKitchen}
-              onChange={(e) => setInputKitchen(e.target.value)}
-              className="w-40"
-              placeholder="KITCHEN-1"
-            />
-            <Button variant="outline" size="sm" onClick={() => setKitchenId(inputKitchen.trim() || 'KITCHEN-1')}>
-              Đổi bếp
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => orders.refetch()}>
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-          </div>
+          <Button variant="ghost" size="sm" onClick={() => orders.refetch()}>
+            <RefreshCw className="h-4 w-4" />
+          </Button>
         }
       />
 

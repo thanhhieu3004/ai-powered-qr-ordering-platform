@@ -304,7 +304,7 @@
           "name": "KDS orders",
           "request": {
             "method": "GET",
-            "url": "{{gateway}}/api/kds/orders?kitchenId=KITCHEN-1"
+            "url": "{{gateway}}/api/kds/orders"
           }
         },
         {
@@ -312,7 +312,7 @@
           "request": {
             "method": "GET",
             "header": [ { "key": "Accept", "value": "text/event-stream" } ],
-            "url": "{{gateway}}/api/kds/stream?kitchenId=KITCHEN-1"
+            "url": "{{gateway}}/api/kds/stream"
           }
         }
       ]

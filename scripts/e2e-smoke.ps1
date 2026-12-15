@@ -128,7 +128,7 @@ Write-Step "KDS: chờ nhận đơn realtime (consumer Kafka)"
 $kdsOrder = $null
 for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 1
-    $kdsOrders = (Invoke-RestMethod -Uri "$Payment/api/kds/orders?kitchenId=KITCHEN-1").data
+    $kdsOrders = (Invoke-RestMethod -Uri "$Payment/api/kds/orders").data
     $kdsOrder = $kdsOrders | Where-Object { $_.orderId -eq $order.id } | Select-Object -First 1
     if ($kdsOrder) { break }
 }

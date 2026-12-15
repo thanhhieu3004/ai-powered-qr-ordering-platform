@@ -552,8 +552,8 @@ public class KdsController {
     private final SseEmitterRegistry registry;
     
     @GetMapping(value = "/api/kds/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@RequestParam String kitchenId) {
-        return registry.register(kitchenId);
+    public SseEmitter stream() {
+        return registry.register();
     }
 }
 
@@ -563,12 +563,12 @@ public class KitchenEventConsumer {
     
     @KafkaListener(topics = "order.confirmed")
     public void onOrderConfirmed(OrderConfirmedEvent event) {
-        registry.broadcast(event.getKitchenId(), event);
+        registry.broadcast(event);
     }
     
     @KafkaListener(topics = "kitchen.food.complete")
     public void onFoodComplete(FoodCompleteEvent event) {
-        registry.broadcast(event.getKitchenId(), event);
+        registry.broadcast(event);
     }
 }
 ```
@@ -579,7 +579,7 @@ public class KitchenEventConsumer {
 ```sql
 CREATE TABLE transactions (id, order_id, amount, method, status, idempotency_key, gateway_ref, created_at);
 CREATE TABLE invoices (id, transaction_id, customer_phone, items_json, total, tax, discount, status);
-CREATE TABLE kitchen_orders (id, order_id, kitchen_id, status, started_at, completed_at);
+CREATE TABLE kitchen_orders (id, order_id, status, started_at, completed_at);
 CREATE TABLE kitchen_order_items (id, kitchen_order_id, dish_id, dish_name, quantity, status, note);
 ```
 

@@ -184,7 +184,6 @@ export interface KdsOrder {
   id: string;
   orderId: string;
   tableId: number | null;
-  kitchenId: string;
   status: KitchenOrderStatus;
   items: KdsItem[];
   createdAt: string;

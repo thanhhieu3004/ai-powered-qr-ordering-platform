@@ -38,9 +38,6 @@ public class KitchenOrder {
     @Column(name = "table_id")
     private Long tableId;
 
-    @Column(name = "kitchen_id", nullable = false)
-    private String kitchenId;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private KitchenOrderStatus status;
@@ -57,11 +54,10 @@ public class KitchenOrder {
     @OneToMany(mappedBy = "kitchenOrder", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<KitchenOrderItem> items = new ArrayList<>();
 
-    public KitchenOrder(UUID orderId, Long tableId, String kitchenId) {
+    public KitchenOrder(UUID orderId, Long tableId) {
         this.id = UUID.randomUUID();
         this.orderId = orderId;
         this.tableId = tableId;
-        this.kitchenId = kitchenId;
         this.status = KitchenOrderStatus.NEW;
         this.createdAt = Instant.now();
     }

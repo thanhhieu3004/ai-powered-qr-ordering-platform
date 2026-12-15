@@ -63,7 +63,7 @@ redis-cli GET promo:stock:stress   # phải là 0, không âm
 Dùng [oha](https://github.com/hatoo/oha):
 
 ```bash
-oha -c 500 -n 5000 --no-tui "http://localhost:8083/api/kds/stream?kitchenId=KITCHEN-1"
+oha -c 500 -n 5000 --no-tui "http://localhost:8083/api/kds/stream"
 ```
 
 Theo dõi heap qua Grafana (`JVM heap used`) hoặc:

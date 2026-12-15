@@ -251,7 +251,6 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      KITCHEN_DEFAULT_ID: ${KITCHEN_DEFAULT_ID:-KITCHEN-1}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-DEMO01}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-demo-vnpay-secret}
       VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}

@@ -746,11 +746,11 @@ OrderConfirmedConsumer.onOrderConfirmed(payload)
         ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │ 1. Parse JSON: orderId, tableId, items [{dishId, dishName, qty, note}] │
-│ 2. KitchenService.createFromOrder(orderId, tableId, kitchenId, items) │
+│ 2. KitchenService.createFromOrder(orderId, tableId, items)           │
 │    - Kiểm tra đã có KitchenOrder cho orderId này? → nếu có, trả lại  │
 │    - Tạo KitchenOrder mới (status = NEW), lưu DB                    │
 │    - Thêm KitchenOrderItem cho mỗi món                              │
-│    - KdsSseRegistry.broadcast(kitchenId, event "ORDER_NEW")         │
+│    - KdsSseRegistry.broadcast(event "ORDER_NEW")                    │
 │      → đẩy SSE đến tất cả màn hình bếp đang kết nối                 │
 │    - Publish Kafka: kitchen.order.created                           │
 └─────────────────────────────────────────────────────────────────────┘
@@ -774,7 +774,7 @@ KitchenService.updateStatus(kitchenOrderId, status)
 │    - Nếu READY → set completedAt = now                              │
 │    - Cập nhật status của tất cả KitchenOrderItem                    │
 │ 3. Lưu DB                                                           │
-│ 4. KdsSseRegistry.broadcast(kitchenId, event "ORDER_STATUS")        │
+│ 4. KdsSseRegistry.broadcast(event "ORDER_STATUS")                   │
 │    → đẩy SSE realtime đến màn hình bếp                              │
 │ 5. Nếu status == READY → publish Kafka: kitchen.food.ready         │
 └─────────────────────────────────────────────────────────────────────┘
@@ -785,17 +785,17 @@ KitchenService.updateStatus(kitchenOrderId, status)
 ## 5.7 SSE KDS (màn hình bếp theo dõi realtime)
 
 ```
-GET /api/kds/stream?kitchenId=KITCHEN-1
+GET /api/kds/stream
         │
         ▼
-KdsController.stream(kitchenId)
+KdsController.stream()
         │
         ▼
-   KdsSseRegistry.register(kitchenId) → trả về SseEmitter
+   KdsSseRegistry.register() → trả về SseEmitter
    Gửi event "connected" ngay khi kết nối
 ```
 
-Khi có đơn mới hoặc trạng thái đổi, `KdsSseRegistry.broadcast(kitchenId, payload)` đẩy event `"kds"` đến tất cả emitter đang kết nối với kitchenId đó.
+Khi có đơn mới hoặc trạng thái đổi, `KdsSseRegistry.broadcast(payload)` đẩy event `"kds"` đến tất cả emitter đang kết nối.
 
 ---
 
@@ -809,8 +809,8 @@ Khi có đơn mới hoặc trạng thái đổi, `KdsSseRegistry.broadcast(kitch
 | `/api/payment/momo/return` | GET | Callback MoMo |
 | `/api/payment/momo/ipn` | GET/POST | IPN MoMo |
 | `/api/payment/transactions/{id}` | GET | Xem trạng thái giao dịch |
-| `/api/kds/stream?kitchenId=` | GET | SSE đơn bếp realtime |
-| `/api/kds/orders?kitchenId=` | GET | Danh sách đơn bếp đang làm (NEW, PREPARING) |
+| `/api/kds/stream` | GET | SSE đơn bếp realtime |
+| `/api/kds/orders` | GET | Danh sách đơn bếp đang làm (NEW, PREPARING) |
 | `/api/kds/orders/{id}/status?status=` | POST | Đổi trạng thái đơn bếp |
 
 ---

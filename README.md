@@ -211,8 +211,8 @@ Thanh toán + Kitchen Display System (`:8083`).
 | `/api/payment/vnpay/{return,ipn}` | GET | Callback/IPN VNPay |
 | `/api/payment/momo/{return,ipn}` | GET/POST | Callback/IPN MoMo |
 | `/api/payment/transactions/{id}` | GET | Trạng thái giao dịch |
-| `/api/kds/stream?kitchenId=` | GET | SSE đơn bếp realtime |
-| `/api/kds/orders?kitchenId=` | GET | Danh sách đơn bếp đang làm |
+| `/api/kds/stream` | GET | SSE đơn bếp realtime |
+| `/api/kds/orders` | GET | Danh sách đơn bếp đang làm |
 | `/api/kds/orders/{id}/status?status=` | POST | Đổi trạng thái (PREPARING/READY/SERVED) |
 
 **Kafka topics**: consume `order.confirmed`; produce `payment.success`, `payment.failed`, `kitchen.order.created`, `kitchen.food.ready`.

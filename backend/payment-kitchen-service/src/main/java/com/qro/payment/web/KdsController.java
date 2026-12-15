@@ -34,13 +34,13 @@ public class KdsController {
     }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@RequestParam(defaultValue = "KITCHEN-1") String kitchenId) {
-        return sseRegistry.register(kitchenId);
+    public SseEmitter stream() {
+        return sseRegistry.register();
     }
 
     @GetMapping("/orders")
-    public ApiResponse<List<KdsOrder>> orders(@RequestParam(defaultValue = "KITCHEN-1") String kitchenId) {
-        return ApiResponse.ok(kitchenService.listByKitchen(kitchenId).stream().map(KdsController::toView).toList());
+    public ApiResponse<List<KdsOrder>> orders() {
+        return ApiResponse.ok(kitchenService.listActiveOrders().stream().map(KdsController::toView).toList());
     }
 
     @PostMapping("/orders/{id}/status")
@@ -52,14 +52,14 @@ public class KdsController {
         List<KdsItem> items = order.getItems().stream()
                 .map(item -> new KdsItem(item.getDishName(), item.getQuantity(), item.getNote(), item.getStatus()))
                 .toList();
-        return new KdsOrder(order.getId(), order.getOrderId(), order.getTableId(), order.getKitchenId(),
+        return new KdsOrder(order.getId(), order.getOrderId(), order.getTableId(),
                 order.getStatus(), items, order.getCreatedAt());
     }
 
     public record KdsItem(String dishName, int quantity, String note, KitchenOrderStatus status) {
     }
 
-    public record KdsOrder(UUID id, UUID orderId, Long tableId, String kitchenId, KitchenOrderStatus status,
+    public record KdsOrder(UUID id, UUID orderId, Long tableId, KitchenOrderStatus status,
                            List<KdsItem> items, Instant createdAt) {
     }
 }

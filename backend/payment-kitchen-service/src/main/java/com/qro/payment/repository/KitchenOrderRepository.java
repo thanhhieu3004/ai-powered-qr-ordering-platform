@@ -10,7 +10,7 @@ import java.util.UUID;
 
 public interface KitchenOrderRepository extends JpaRepository<KitchenOrder, UUID> {
 
-    List<KitchenOrder> findByKitchenIdAndStatusInOrderByCreatedAtAsc(String kitchenId, List<KitchenOrderStatus> statuses);
+    List<KitchenOrder> findByStatusInOrderByCreatedAtAsc(List<KitchenOrderStatus> statuses);
 
     Optional<KitchenOrder> findByOrderId(UUID orderId);
 }

@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -23,14 +22,10 @@ public class OrderConfirmedConsumer {
 
     private final KitchenService kitchenService;
     private final ObjectMapper objectMapper;
-    private final String defaultKitchenId;
 
-    public OrderConfirmedConsumer(KitchenService kitchenService,
-                                  ObjectMapper objectMapper,
-                                  @Value("${kitchen.default-id:KITCHEN-1}") String defaultKitchenId) {
+    public OrderConfirmedConsumer(KitchenService kitchenService, ObjectMapper objectMapper) {
         this.kitchenService = kitchenService;
         this.objectMapper = objectMapper;
-        this.defaultKitchenId = defaultKitchenId;
     }
 
     @KafkaListener(topics = PaymentKafkaTopics.ORDER_CONFIRMED,
@@ -48,7 +43,7 @@ public class OrderConfirmedConsumer {
                         item.path("quantity").asInt(),
                         item.path("note").asText(null)));
             }
-            kitchenService.createFromOrder(orderId, tableId, defaultKitchenId, items);
+            kitchenService.createFromOrder(orderId, tableId, items);
             log.info("Đã tạo đơn bếp cho order {} ({} món)", orderId, items.size());
         } catch (Exception ex) {
             log.warn("Xử lý order.confirmed thất bại: {}", ex.getMessage());
