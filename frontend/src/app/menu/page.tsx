@@ -1,27 +1,20 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { QrCode, Search, Sparkles } from 'lucide-react';
-import { toast } from 'sonner';
+import { QrCode } from 'lucide-react';
 import { PageHeader, EmptyState, Spinner } from '@/components/ui/misc';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input, Label } from '@/components/ui/field';
 import { DishCard } from '@/components/dish-card';
 import { TableQrList } from '@/components/table-qr-list';
-import { useCategories, useCombos, useDishes, useRagSearch } from '@/hooks/use-menu';
-import type { Dish } from '@/types/domain';
+import { useCategories, useCombos, useDishes } from '@/hooks/use-menu';
 
 export default function MenuPage() {
   const dishes = useDishes();
   const categories = useCategories();
   const combos = useCombos();
-  const rag = useRagSearch();
 
   const [categoryId, setCategoryId] = useState<number | 'all'>('all');
-  const [query, setQuery] = useState('');
-  const [allergies, setAllergies] = useState('');
-  const [results, setResults] = useState<Dish[] | null>(null);
 
   const categoryName = useMemo(() => {
     const map = new Map<number, string>();
@@ -35,28 +28,11 @@ export default function MenuPage() {
     return list.filter((d) => d.categoryId === categoryId);
   }, [dishes.data, categoryId]);
 
-  function runSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (!query.trim()) {
-      setResults(null);
-      return;
-    }
-    rag.mutate(
-      { query: query.trim(), allergies: allergies.trim() ? [allergies.trim()] : [] },
-      {
-        onSuccess: (data) => setResults(data),
-        onError: (err) => toast.error(err instanceof Error ? err.message : 'Tìm kiếm thất bại'),
-      },
-    );
-  }
-
-  const shown = results ?? filtered;
-
   return (
     <div>
       <PageHeader
         title="Thực đơn"
-        description="Xem món, combo và tìm món theo mô tả tự nhiên (pgvector RAG)."
+        description="Xem món và combo ưu đãi của nhà hàng. Cần gợi ý món hợp khẩu vị/dị ứng, hãy mở tab Trợ lý AI."
       />
 
       <Card className="mb-6 border-brand-200 bg-brand-50">
@@ -74,56 +50,7 @@ export default function MenuPage() {
         </CardContent>
       </Card>
 
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-brand-500" /> Tìm món bằng AI
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={runSearch} className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
-            <div>
-              <Label htmlFor="q">Mô tả món</Label>
-              <Input
-                id="q"
-                placeholder="VD: món chay không cay dưới 100k"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label htmlFor="allergy">Dị ứng cần tránh</Label>
-              <Input
-                id="allergy"
-                placeholder="VD: đậu phộng"
-                value={allergies}
-                onChange={(e) => setAllergies(e.target.value)}
-              />
-            </div>
-            <Button type="submit" loading={rag.isPending}>
-              <Search className="h-4 w-4" /> Tìm
-            </Button>
-          </form>
-          {results && (
-            <div className="mt-3 flex items-center gap-2 text-sm text-slate-500">
-              <span>Kết quả RAG ({results.length})</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setResults(null);
-                  setQuery('');
-                }}
-              >
-                Xoá kết quả
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {!results && (
-        <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
           <Button
             variant={categoryId === 'all' ? 'primary' : 'outline'}
             size="sm"
@@ -141,21 +68,20 @@ export default function MenuPage() {
               {c.name}
             </Button>
           ))}
-        </div>
-      )}
+      </div>
 
       {dishes.isLoading ? (
         <div className="flex justify-center py-20">
           <Spinner className="h-8 w-8" />
         </div>
-      ) : shown.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState
           title="Chưa có món phù hợp"
-          description="Thử từ khoá khác hoặc chạy seed menu ở service menu-review."
+          description="Thực đơn đang được cập nhật, vui lòng quay lại sau."
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {shown.map((dish) => (
+          {filtered.map((dish) => (
             <DishCard
               key={dish.id}
               dish={dish}

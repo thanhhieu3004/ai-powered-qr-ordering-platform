@@ -1,5 +1,4 @@
 import { Navbar } from './navbar';
-import { GlobalCustomerAiChat } from '@/components/customer-ai-chat';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -9,8 +8,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-400">
         AI-Powered QR Ordering Platform · Frontend demo
       </footer>
-      {/* Trợ lý AI cho toàn bộ client: khách vãng lai + khách đã quét QR đều dùng được. */}
-      <GlobalCustomerAiChat />
     </div>
   );
 }

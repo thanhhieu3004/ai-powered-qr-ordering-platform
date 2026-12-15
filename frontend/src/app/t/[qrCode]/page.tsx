@@ -240,7 +240,7 @@ export default function QrOrderPage() {
         </div>
       )}
 
-      {/* Trợ lý AI do GlobalCustomerAiChat (AppShell) gắn toàn site, tự nhận bàn từ mã QR trên URL. */}
+      {/* Trợ lý AI mở qua tab trên navbar (trang /ai), không còn nút chat nổi. */}
     </div>
   );
 }
