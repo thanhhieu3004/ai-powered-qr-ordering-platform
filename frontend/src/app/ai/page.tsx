@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Send, Sparkles, Trash2 } from 'lucide-react';
+import { Bot, Plus, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { RequireAuth } from '@/components/require-auth';
@@ -16,6 +16,8 @@ import {
   useDeleteSession,
   useHistory,
 } from '@/hooks/use-ai';
+import { useCustomerAi } from '@/hooks/use-customer-ai';
+import { useAuth } from '@/providers/auth-provider';
 import { apiUrl } from '@/lib/api';
 import { openSse } from '@/lib/sse';
 import type { MessageView } from '@/types/domain';
@@ -205,7 +207,118 @@ function AiContent() {
   );
 }
 
+const GUEST_SUGGESTIONS = [
+  'Món chay không cay dưới 100k',
+  'Có món nào không đậu phộng không?',
+  'Món nào ngon, đáng thử?',
+];
+
+/**
+ * Trợ lý AI cho khách chưa đăng nhập (khách vãng lai): dùng endpoint công khai chỉ-đọc
+ * qua {@link useCustomerAi} với hội thoại riêng theo trình duyệt, không cần tài khoản.
+ */
+function GuestAiContent() {
+  const { messages, streaming, loadingHistory, send, reset } = useCustomerAi(null);
+  const [input, setInput] = useState('');
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const text = input.trim();
+    if (!text || streaming) return;
+    send(text);
+    setInput('');
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Trợ lý AI"
+        description="Hỏi về thực đơn, món ăn và dị ứng — không cần đăng nhập. Muốn gọi món cho bàn của bạn, hãy quét QR trên bàn."
+        actions={
+          <Button size="sm" variant="outline" onClick={() => void reset()}>
+            <RotateCcw className="h-4 w-4" /> Hội thoại mới
+          </Button>
+        }
+      />
+
+      <Card className="flex h-[70vh] flex-col">
+        <CardContent className="flex flex-1 flex-col overflow-hidden p-0">
+          <div className="scroll-slim flex-1 space-y-4 overflow-y-auto p-4">
+            {loadingHistory ? (
+              <div className="flex justify-center py-6">
+                <Spinner />
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center text-center text-slate-400">
+                <Bot className="mb-2 h-8 w-8" />
+                <p className="text-sm">
+                  Xin chào! Hỏi mình về thực đơn, món ăn hay dị ứng nhé. Muốn gọi món thì quét QR trên bàn để chọn bàn.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2 px-2">
+                  {GUEST_SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:border-brand-300 hover:bg-brand-50"
+                      onClick={() => send(s)}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((m, i) => (
+                <div
+                  key={i}
+                  className={`flex ${m.role === 'USER' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${
+                      m.role === 'USER'
+                        ? 'bg-brand-600 text-white'
+                        : 'bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {m.content || (streaming && i === messages.length - 1 ? '…' : '')}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <form onSubmit={submit} className="flex items-center gap-2 border-t border-slate-100 p-3">
+            <Input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Nhập tin nhắn…"
+              disabled={streaming}
+            />
+            <Button type="submit" loading={streaming} disabled={!input.trim()}>
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function AiPage() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner className="h-8 w-8" />
+      </div>
+    );
+  }
+
+  // Khách chưa đăng nhập: trợ lý AI công khai (chỉ-đọc). Nhân viên: bản đầy đủ như cũ.
+  if (!user) {
+    return <GuestAiContent />;
+  }
+
   return (
     <RequireAuth>
       <AiContent />

@@ -38,7 +38,6 @@ const FEATURES: Feature[] = [
     title: 'Trợ lý AI',
     description: 'Chat streaming với AI, tự động gọi công cụ menu/đơn hàng.',
     icon: <Sparkles className="h-5 w-5" />,
-    roles: ['ADMIN', 'WAITER'],
   },
   {
     href: '/kds',
